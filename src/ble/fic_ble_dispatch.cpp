@@ -47,7 +47,7 @@ static void handle_sys_hello(const FicpFrameView_t *frame)
     caps["device_type"]  = st->cfg.device_type ? st->cfg.device_type : "fic_device";
     caps["device_name"]  = st->cfg.device_name ? st->cfg.device_name : "FIC-Instrument";
     caps["fw_ver"]       = st->cfg.fw_version ? st->cfg.fw_version : "0.0.0";
-    caps["core_ver"]     = "1.2.4";
+    caps["core_ver"]     = "1.2.5";
     caps["board"]        = st->cfg.board_name ? st->cfg.board_name : "waveshare_s3_35b";
     caps["auth_mode"]    = st->cfg.auth_mode;
     caps["state_rev"]    = st->session.state_rev;

@@ -88,8 +88,19 @@ extern "C" bool fic_ring_logger_init(FicRingLogger_t *logger, const FicRingLogge
     if (!logger || !cfg) {
         return false;
     }
-    memset(logger, 0, sizeof(*logger));
-    logger->cfg = *cfg;
+    if (logger->file) {
+        logger->file.close();
+    }
+    logger->file          = File();
+    logger->cfg           = *cfg;
+    memset(&logger->ring, 0, sizeof(logger->ring));
+    logger->backing_buf   = nullptr;
+    logger->buf_mux       = NULL;
+    logger->file_mux      = NULL;
+    logger->active        = false;
+    logger->bytes_logged  = 0U;
+    logger->last_flush_ms = 0U;
+    memset(logger->filename, 0, sizeof(logger->filename));
     if (logger->cfg.ring_bytes < 512U) {
         logger->cfg.ring_bytes = 8192U;
     }
