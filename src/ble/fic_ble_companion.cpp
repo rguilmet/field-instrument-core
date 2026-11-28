@@ -60,6 +60,7 @@ static FicBleRuntimeState_t s_state = {
 static volatile bool s_nimble_synced       = false;
 static volatile bool s_host_task_running   = false;
 static uint8_t       s_own_addr_type       = BLE_OWN_ADDR_PUBLIC;
+static uint16_t      s_conn_itvl_ms        = 60U;
 static struct ble_gatt_chr_def s_gatt_chrs[5];
 static struct ble_gatt_svc_def s_gatt_svcs[2];
 
@@ -331,25 +332,57 @@ static bool start_advertising(void)
     return true;
 }
 
+static void refresh_conn_itvl(uint16_t conn_handle)
+{
+    struct ble_gap_conn_desc desc;
+    if (ble_gap_conn_find(conn_handle, &desc) == 0 && desc.conn_itvl > 0U) {
+        uint32_t ms = ((uint32_t)desc.conn_itvl * 5U + 3U) / 4U;
+        s_conn_itvl_ms = (ms < 15U) ? 15U : ((ms > 80U) ? 80U : (uint16_t)ms);
+    }
+}
+
+static void on_peer_connected(uint16_t conn_handle)
+{
+    if (s_state.session.connected && s_state.conn_handle == conn_handle) {
+        return;
+    }
+    s_state.conn_handle          = conn_handle;
+    s_state.ctrl_tx_subscribed   = false;
+    s_state.stream_tx_subscribed = false;
+    s_conn_itvl_ms               = 60U;
+    refresh_conn_itvl(conn_handle);
+    struct ble_gap_upd_params upd = {12U, 24U, 0U, 400U, 0U, 0U};
+    (void)ble_gap_update_params(conn_handle, &upd);
+    (void)ble_gap_set_data_len(conn_handle, 251U, 2120U);
+    ficp_session_on_connect(&s_state.session, (uint32_t)millis());
+    ficp_parser_reset(&s_state.parser);
+    fic_ble_log("[BLE] Peer connected (handle=%u, ci=%ums)\n", (unsigned)s_state.conn_handle, (unsigned)s_conn_itvl_ms);
+    if (s_state.cfg.conn_event_cb != nullptr) {
+        s_state.cfg.conn_event_cb(true, s_state.session.peer_mtu);
+    }
+}
+
 static int gap_event_cb(struct ble_gap_event *event, void *arg)
 {
     (void)arg;
     switch (event->type) {
         case BLE_GAP_EVENT_CONNECT:
             if (event->connect.status == 0) {
-                s_state.conn_handle          = event->connect.conn_handle;
-                s_state.ctrl_tx_subscribed   = false;
-                s_state.stream_tx_subscribed = false;
-                ficp_session_on_connect(&s_state.session, (uint32_t)millis());
-                ficp_parser_reset(&s_state.parser);
-                fic_ble_log("[BLE] Peer connected (handle=%u)\n", (unsigned)s_state.conn_handle);
-                if (s_state.cfg.conn_event_cb != nullptr) {
-                    s_state.cfg.conn_event_cb(true, s_state.session.peer_mtu);
-                }
+                on_peer_connected(event->connect.conn_handle);
             } else {
                 (void)start_advertising();
             }
             return 0;
+
+#if defined(BLE_GAP_EVENT_LINK_ESTAB)
+        case BLE_GAP_EVENT_LINK_ESTAB:
+            if (event->link_estab.status == 0) {
+                on_peer_connected(event->link_estab.conn_handle);
+            } else {
+                (void)start_advertising();
+            }
+            return 0;
+#endif
 
         case BLE_GAP_EVENT_DISCONNECT:
             ficp_session_on_disconnect(&s_state.session);
@@ -366,6 +399,9 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
             return 0;
 
         case BLE_GAP_EVENT_MTU:
+            if (!s_state.session.connected) {
+                on_peer_connected(event->mtu.conn_handle);
+            }
             s_state.session.peer_mtu = event->mtu.value;
             fic_ble_log("[BLE] Negotiated ATT MTU: %u\n", (unsigned)event->mtu.value);
             if (s_state.cfg.conn_event_cb != nullptr) {
@@ -374,6 +410,9 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
             return 0;
 
         case BLE_GAP_EVENT_SUBSCRIBE:
+            if (!s_state.session.connected && event->subscribe.cur_notify != 0U) {
+                on_peer_connected(event->subscribe.conn_handle);
+            }
             if (event->subscribe.attr_handle == s_state.attr_ctrl_tx) {
                 s_state.ctrl_tx_subscribed = (event->subscribe.cur_notify != 0U);
             } else if (event->subscribe.attr_handle == s_state.attr_stream_tx) {
@@ -384,6 +423,13 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
         case BLE_GAP_EVENT_ADV_COMPLETE:
             if (s_state.active && !s_state.session.connected) {
                 (void)start_advertising();
+            }
+            return 0;
+
+        case BLE_GAP_EVENT_CONN_UPDATE:
+            if (event->conn_update.status == 0) {
+                refresh_conn_itvl(event->conn_update.conn_handle);
+                fic_ble_log("[BLE] Conn interval: %u ms\n", (unsigned)s_conn_itvl_ms);
             }
             return 0;
 
@@ -597,6 +643,54 @@ extern "C" void fic_ble_companion_stop(void)
 #endif // CONFIG_BT_NIMBLE_ENABLED
 }
 
+#if defined(CONFIG_BT_NIMBLE_ENABLED)
+// Cap CTRL_TX notify chunks to 204 B so header+L2CAP+ATT fits inside 1 x 256 B MSYS_1
+// block & 1 x 251 B DLE PDU, and pace notifications by >= 45 ms (CI + 10 ms) so
+// multi-chunk responses do not overflow LL/MSYS queues.
+static bool send_notify_chunks(uint16_t attr_handle, const uint8_t *buf, size_t total, bool pace)
+{
+    static constexpr size_t kSinglePduPayload = 204U;
+    static uint32_t s_last_ctrl_tx_ms = 0U;
+    size_t max_chunk = (s_state.session.peer_mtu > 3U) ? (size_t)(s_state.session.peer_mtu - 3U) : 20U;
+    if (max_chunk > FICP_SINGLE_NOTIFY_MAX) max_chunk = FICP_SINGLE_NOTIFY_MAX;
+    if (pace && max_chunk > kSinglePduPayload) max_chunk = kSinglePduPayload;
+
+    const uint32_t pace_ms = ((uint32_t)s_conn_itvl_ms + 10U > 45U) ? ((uint32_t)s_conn_itvl_ms + 10U) : 45U;
+    for (size_t off = 0U; off < total; ) {
+        size_t n = total - off;
+        if (n > max_chunk) n = max_chunk;
+        if (pace) {
+            const uint32_t elapsed = (uint32_t)((uint32_t)millis() - s_last_ctrl_tx_ms);
+            if (s_last_ctrl_tx_ms != 0U && elapsed < pace_ms) vTaskDelay(pdMS_TO_TICKS(pace_ms - elapsed));
+        }
+        int rc = -1;
+        for (uint8_t attempt = 0U; attempt < (pace ? 3U : 1U); ++attempt) {
+            struct os_mbuf *om = ble_hs_mbuf_from_flat(&buf[off], (uint16_t)n);
+            if (!om) {
+                rc = BLE_HS_ENOMEM;
+            } else {
+                // ble_gatts_notify_custom ALWAYS frees `om`, even when returning an error.
+                rc = ble_gatts_notify_custom(s_state.conn_handle, attr_handle, om);
+            }
+            if (rc == 0) break;
+            if (pace && (rc == BLE_HS_ENOMEM || rc == BLE_HS_EBUSY) && (attempt + 1U) < 3U) {
+                vTaskDelay(pdMS_TO_TICKS(pace_ms));
+                continue;
+            }
+            break;
+        }
+        if (rc != 0) {
+            fic_ble_log("[BLE] notify_custom err rc=%d handle=%u len=%u\n",
+                        rc, (unsigned)attr_handle, (unsigned)n);
+            return false;
+        }
+        if (pace) s_last_ctrl_tx_ms = (uint32_t)millis();
+        off += n;
+    }
+    return true;
+}
+#endif // CONFIG_BT_NIMBLE_ENABLED
+
 bool fic_ble_send_frame(uint8_t msg_id, uint8_t flags, const uint8_t *payload, uint16_t len)
 {
 #if !defined(CONFIG_BT_NIMBLE_ENABLED)
@@ -609,7 +703,7 @@ bool fic_ble_send_frame(uint8_t msg_id, uint8_t flags, const uint8_t *payload, u
     if (!s_state.active || !s_state.session.connected || !s_state.ctrl_tx_subscribed || !s_state.tx_frame_buf) {
         return false;
     }
-    if (xSemaphoreTake(s_state.tx_mux, pdMS_TO_TICKS(50)) != pdTRUE) {
+    if (xSemaphoreTake(s_state.tx_mux, pdMS_TO_TICKS(400)) != pdTRUE) {
         return false;
     }
 
@@ -621,32 +715,7 @@ bool fic_ble_send_frame(uint8_t msg_id, uint8_t flags, const uint8_t *payload, u
         return false;
     }
 
-    size_t max_chunk = (s_state.session.peer_mtu > 3U) ? (size_t)(s_state.session.peer_mtu - 3U) : 20U;
-    if (max_chunk > FICP_SINGLE_NOTIFY_MAX) {
-        max_chunk = FICP_SINGLE_NOTIFY_MAX;
-    }
-
-    bool ok = true;
-    size_t sent = 0U;
-    while (sent < total) {
-        size_t n = total - sent;
-        if (n > max_chunk) {
-            n = max_chunk;
-        }
-        struct os_mbuf *om = ble_hs_mbuf_from_flat(&s_state.tx_frame_buf[sent], (uint16_t)n);
-        if (!om) {
-            ok = false;
-            break;
-        }
-        // ble_gatts_notify_custom ALWAYS frees `om`, even when returning an error.
-        const int rc = ble_gatts_notify_custom(s_state.conn_handle, s_state.attr_ctrl_tx, om);
-        if (rc != 0) {
-            ok = false;
-            break;
-        }
-        sent += n;
-    }
-
+    const bool ok = send_notify_chunks(s_state.attr_ctrl_tx, s_state.tx_frame_buf, total, true);
     if (ok) {
         s_state.frames_tx++;
     }
@@ -684,51 +753,16 @@ extern "C" bool fic_ble_companion_send_stream_tx(const uint8_t *data, size_t len
     if (xSemaphoreTake(s_state.tx_mux, pdMS_TO_TICKS(50)) != pdTRUE) {
         return false;
     }
-    size_t max_chunk = (s_state.session.peer_mtu > 3U) ? (size_t)(s_state.session.peer_mtu - 3U) : 20U;
-    if (max_chunk > FICP_SINGLE_NOTIFY_MAX) {
-        max_chunk = FICP_SINGLE_NOTIFY_MAX;
-    }
-    bool ok = true;
-    size_t off = 0U;
-    while (off < len) {
-        size_t n = len - off;
-        if (n > max_chunk) n = max_chunk;
-        struct os_mbuf *om = ble_hs_mbuf_from_flat(&data[off], (uint16_t)n);
-        if (!om) {
-            ok = false;
-            break;
-        }
-        const int rc = ble_gatts_notify_custom(s_state.conn_handle, s_state.attr_stream_tx, om);
-        if (rc != 0) {
-            ok = false;
-            break;
-        }
-        off += n;
-    }
+    const bool ok = send_notify_chunks(s_state.attr_stream_tx, data, len, false);
     xSemaphoreGive(s_state.tx_mux);
     return ok;
 #endif // CONFIG_BT_NIMBLE_ENABLED
 }
 
-extern "C" bool fic_ble_companion_is_active(void)
-{
-    return s_state.active;
-}
-
-extern "C" bool fic_ble_companion_is_connected(void)
-{
-    return s_state.active && s_state.session.connected;
-}
-
-extern "C" FicControlMode_t fic_ble_companion_get_control_mode(void)
-{
-    return s_state.session.control_mode;
-}
-
-extern "C" uint32_t fic_ble_companion_get_state_rev(void)
-{
-    return s_state.session.state_rev;
-}
+extern "C" bool fic_ble_companion_is_active(void)               { return s_state.active; }
+extern "C" bool fic_ble_companion_is_connected(void)            { return s_state.active && s_state.session.connected; }
+extern "C" FicControlMode_t fic_ble_companion_get_control_mode(void) { return s_state.session.control_mode; }
+extern "C" uint32_t fic_ble_companion_get_state_rev(void)       { return s_state.session.state_rev; }
 
 extern "C" void fic_ble_companion_get_stats(FicBleStats_t *out)
 {

@@ -1,5 +1,9 @@
 # Changelog
 
+## [v1.2.4] - 2026-11-28
+### Fixed
+- **NimBLE Peripheral Connection State Tracking, DLE & `MSYS_1`-Aligned `CTRL_TX` Pacing (`src/ble/fic_ble_companion.cpp`, `src/ble/fic_ble_dispatch.cpp`):** Added idempotent `on_peer_connected()` invoked on `BLE_GAP_EVENT_CONNECT`, `BLE_GAP_EVENT_LINK_ESTAB` (ESP-IDF v5.x NimBLE w/ `CONFIG_BT_NIMBLE_ENABLE_CONN_REATTEMPT=1`), `BLE_GAP_EVENT_MTU`, and `BLE_GAP_EVENT_SUBSCRIBE`, fixing a condition where `s_state.session.connected` stayed `0` despite MTU negotiation and `CTRL_TX` subscription. Added `ble_gap_update_params()` (`15-30 ms` interval request), `ble_gap_set_data_len(251, 2120)` DLE negotiation, `BLE_GAP_EVENT_CONN_UPDATE` interval tracking, `204 B` `256 B MSYS_1`-aligned `CTRL_TX` chunking with `max(45 ms, conn_itvl_ms + 10 ms)` pacing, and `400 ms` `tx_mux` wait timeout so multi-chunk responses (`0x02 CAPS`, `0x11 SNAPSHOT_RSP`) never drop chunks or exhaust `MSYS_1` mbufs. Updated `caps["core_ver"]` to `"1.2.4"`.
+
 ## [v1.2.3] - 2026-11-25
 ### Changed
 - **BLE Primary Advertisement Name & GAP Appearance (`src/ble/fic_ble_companion.{h,cpp}`):**
