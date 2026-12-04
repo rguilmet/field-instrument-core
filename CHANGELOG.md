@@ -1,5 +1,11 @@
 # Changelog
 
+## [v1.2.7] - 2026-12-04
+### Fixed & Changed
+- **Uniform `400 kHz` `I2C0` Speed & Single-Transaction `QMI8658` Reads (`src/bus/fic_i2c_bsp.c`, `src/sensors/fic_qmi8658.c`):**
+  - Reverted per-device `100 kHz` mixed-speed clock switching on `fic_imu_dev` (`0x6B`) so all `I2C0` devices share a uniform `400 kHz` clock without ESP32-S3 master clock-divider transitions (`fic_i2c_read_buff_stop_start*()` remains available in `fic_i2c_bsp.h` / `fic_i2c_rw.c`).
+  - Switched `fic_qmi8658_init()` and `fic_qmi8658_read()` back to single-transaction `fic_i2c_read_buff()` at uniform `400 kHz` while retaining `62.5 Hz` ODR (`CTRL2 = 0x17`, `CTRL3 = 0x57`).
+
 ## [v1.2.6] - 2026-12-04
 ### Fixed & Improved
 - **QMI8658 `I2C0` `100 kHz` + `STOP+START` Read Hardening (`src/bus/fic_i2c_bsp.{h,c}`, `src/bus/fic_i2c_rw.c`, `src/sensors/fic_qmi8658.c`):**

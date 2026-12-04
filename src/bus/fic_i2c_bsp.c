@@ -523,12 +523,10 @@ static bool fic_i2c0_bringup_locked(const FicI2cBusCfg_t *cfg)
 
     for (size_t i = 0; i < (sizeof(devs) / sizeof(devs[0])); i++) {
         if (devs[i].addr != 0U) {
-            // Cap QMI8658 at 100 kHz per-device while Touch/ES8311 stay at 400 kHz to prevent SDA stall timeouts
-            uint32_t dev_spd = (devs[i].handle == &fic_imu_dev && speed_hz > 100000U) ? 100000U : speed_hz;
             i2c_device_config_t dev_cfg = {
                 .dev_addr_length = I2C_ADDR_BIT_LEN_7,
                 .device_address  = devs[i].addr,
-                .scl_speed_hz    = dev_spd,
+                .scl_speed_hz    = speed_hz,
                 .scl_wait_us     = wait_us,
             };
             if (i2c_master_bus_add_device(fic_i2c0_bus, &dev_cfg, devs[i].handle) != ESP_OK) {

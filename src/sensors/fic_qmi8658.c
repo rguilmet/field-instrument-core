@@ -41,7 +41,7 @@ void fic_qmi8658_init(void)
     }
 
     uint8_t who_am_i = 0;
-    esp_err_t err = fic_i2c_read_buff_stop_start(fic_imu_dev, 0x00, &who_am_i, 1);
+    esp_err_t err = fic_i2c_read_buff(fic_imu_dev, 0x00, &who_am_i, 1);
 
     // Abort early during runtime recovery if both WHO_AM_I and soft-reset fail so we do not flood a recovering I2C0 bus
     uint8_t ctrl_buf = 0xB0;
@@ -55,7 +55,7 @@ void fic_qmi8658_init(void)
     // 2. Poll RST_RESULT (0x4D) until reset completion bit (0x80) is asserted
     uint8_t rst_result = 0;
     for (int retry = 0; retry < 10; retry++) {
-        if (fic_i2c_read_buff_stop_start(fic_imu_dev, 0x4D, &rst_result, 1) == 0 && (rst_result & 0x80)) {
+        if (fic_i2c_read_buff(fic_imu_dev, 0x4D, &rst_result, 1) == 0 && (rst_result & 0x80)) {
             break;
         }
         vTaskDelay(pdMS_TO_TICKS(5));
@@ -124,10 +124,10 @@ void fic_qmi8658_read(float *acc, float *gyr, int16_t *temp)
     static uint8_t fail_count = 0;
     static uint32_t last_log_ms = 0;
 
-    // Direct read 12 bytes from QMI8658_AX_L (0x35) via STOP+START to avoid Repeated-START stalls on shared I2C0.
-    // Address auto-increment reads AX_L, AX_H, AY_L, AY_H, AZ_L, AZ_H, GX_L, GX_H, GY_L, GY_H, GZ_L, GZ_H in one read burst.
+    // Direct read 12 bytes from QMI8658_AX_L (0x35).
+    // Address auto-increment reads AX_L, AX_H, AY_L, AY_H, AZ_L, AZ_H, GX_L, GX_H, GY_L, GY_H, GZ_L, GZ_H in one I2C transaction.
     uint8_t raw[12] = {0};
-    uint8_t err = fic_i2c_read_buff_stop_start(fic_imu_dev, 0x35, raw, 12);
+    uint8_t err = fic_i2c_read_buff(fic_imu_dev, 0x35, raw, 12);
     if (err == 0 && !imu_raw_is_corrupt(raw)) {
         int16_t ax = (int16_t)(((uint16_t)raw[1] << 8) | raw[0]);
         int16_t ay = (int16_t)(((uint16_t)raw[3] << 8) | raw[2]);
