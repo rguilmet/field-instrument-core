@@ -138,7 +138,7 @@ extern "C" void fic_mmc5983ma_set_log_callback(fic_log_cb_t cb)
 
 extern "C" bool fic_mmc5983ma_calibrate_bridge_offset(void)
 {
-    i2c_master_dev_handle_t h = active_mag_handle();
+    i2c_master_dev_handle_t h = *active_mag_handle_ptr();
     if (!s_mag_state.present || h == nullptr) {
         return false;
     }
