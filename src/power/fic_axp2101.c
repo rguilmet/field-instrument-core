@@ -52,42 +52,42 @@ void fic_axp2101_init(void)
     }
 
     uint8_t chip_id = 0;
-    if (fic_i2c_read_buff(fic_pmic_dev, AXP2101_REG_IC_TYPE, &chip_id, 1) == ESP_OK) {
+    if (fic_i2c_read_buff_ptr_port(0U, &fic_pmic_dev, AXP2101_REG_IC_TYPE, &chip_id, 1) == ESP_OK) {
         s_axp_online = true;
         // Enable VBAT (bit 0), VBUS (bit 2), VSYS (bit 3) ADCs; disable TS pin (bit 1 = 0) per Waveshare BSP
         uint8_t adc_en = 0x0D;
-        fic_i2c_write_buff(fic_pmic_dev, AXP2101_REG_ADC_EN, &adc_en, 1);
+        fic_i2c_write_buff_ptr_port(0U, &fic_pmic_dev, AXP2101_REG_ADC_EN, &adc_en, 1);
 
         // Configure and enable all LDO rails per Waveshare 01_factory/components/esp_bsp/bsp_axp2101.cpp
         uint8_t vol_3v3  = 0x1C; // 3300 mV
         uint8_t vol_1v5  = 0x0A; // 1500 mV
         uint8_t vol_2v8  = 0x17; // 2800 mV
         uint8_t vol_1v0  = 0x0A; // 1000 mV (CPUSLDO)
-        fic_i2c_write_buff(fic_pmic_dev, AXP2101_REG_ALDO1_VOL,   &vol_3v3, 1);
-        fic_i2c_write_buff(fic_pmic_dev, AXP2101_REG_ALDO2_VOL,   &vol_3v3, 1);
-        fic_i2c_write_buff(fic_pmic_dev, AXP2101_REG_ALDO3_VOL,   &vol_3v3, 1);
-        fic_i2c_write_buff(fic_pmic_dev, AXP2101_REG_ALDO4_VOL,   &vol_3v3, 1);
-        fic_i2c_write_buff(fic_pmic_dev, AXP2101_REG_BLDO1_VOL,   &vol_1v5, 1);
-        fic_i2c_write_buff(fic_pmic_dev, AXP2101_REG_BLDO2_VOL,   &vol_2v8, 1);
-        fic_i2c_write_buff(fic_pmic_dev, AXP2101_REG_CPUSLDO_VOL, &vol_1v0, 1);
-        fic_i2c_write_buff(fic_pmic_dev, AXP2101_REG_DLDO1_VOL,   &vol_3v3, 1);
-        fic_i2c_write_buff(fic_pmic_dev, AXP2101_REG_DLDO2_VOL,   &vol_3v3, 1);
+        fic_i2c_write_buff_ptr_port(0U, &fic_pmic_dev, AXP2101_REG_ALDO1_VOL,   &vol_3v3, 1);
+        fic_i2c_write_buff_ptr_port(0U, &fic_pmic_dev, AXP2101_REG_ALDO2_VOL,   &vol_3v3, 1);
+        fic_i2c_write_buff_ptr_port(0U, &fic_pmic_dev, AXP2101_REG_ALDO3_VOL,   &vol_3v3, 1);
+        fic_i2c_write_buff_ptr_port(0U, &fic_pmic_dev, AXP2101_REG_ALDO4_VOL,   &vol_3v3, 1);
+        fic_i2c_write_buff_ptr_port(0U, &fic_pmic_dev, AXP2101_REG_BLDO1_VOL,   &vol_1v5, 1);
+        fic_i2c_write_buff_ptr_port(0U, &fic_pmic_dev, AXP2101_REG_BLDO2_VOL,   &vol_2v8, 1);
+        fic_i2c_write_buff_ptr_port(0U, &fic_pmic_dev, AXP2101_REG_CPUSLDO_VOL, &vol_1v0, 1);
+        fic_i2c_write_buff_ptr_port(0U, &fic_pmic_dev, AXP2101_REG_DLDO1_VOL,   &vol_3v3, 1);
+        fic_i2c_write_buff_ptr_port(0U, &fic_pmic_dev, AXP2101_REG_DLDO2_VOL,   &vol_3v3, 1);
 
         // Enable ALDO1..4, BLDO1..2, CPUSLDO, DLDO1 (0x90 = 0xFF) and DLDO2 (0x91 |= 0x01)
         uint8_t ldo0 = 0xFF;
         uint8_t ldo1 = 0x01;
-        fic_i2c_write_buff(fic_pmic_dev, AXP2101_REG_LDO_ONOFF0, &ldo0, 1);
-        fic_i2c_write_buff(fic_pmic_dev, AXP2101_REG_LDO_ONOFF1, &ldo1, 1);
+        fic_i2c_write_buff_ptr_port(0U, &fic_pmic_dev, AXP2101_REG_LDO_ONOFF0, &ldo0, 1);
+        fic_i2c_write_buff_ptr_port(0U, &fic_pmic_dev, AXP2101_REG_LDO_ONOFF1, &ldo1, 1);
 
         uint8_t dc_en = 0;
-        if (fic_i2c_read_buff(fic_pmic_dev, AXP2101_REG_DC_ONOFF, &dc_en, 1) == ESP_OK) {
+        if (fic_i2c_read_buff_ptr_port(0U, &fic_pmic_dev, AXP2101_REG_DC_ONOFF, &dc_en, 1) == ESP_OK) {
             dc_en |= 0x1F; // Ensure DCDC1..5 enabled
-            fic_i2c_write_buff(fic_pmic_dev, AXP2101_REG_DC_ONOFF, &dc_en, 1);
+            fic_i2c_write_buff_ptr_port(0U, &fic_pmic_dev, AXP2101_REG_DC_ONOFF, &dc_en, 1);
         }
 
         // Configure safe 500mA charge current (0.5C for 1000mAh battery) per AXP2101 REG 0x62 (01011b = 0x0B)
         uint8_t icc_500ma = 0x0B;
-        fic_i2c_write_buff(fic_pmic_dev, AXP2101_REG_ICC_CFG, &icc_500ma, 1);
+        fic_i2c_write_buff_ptr_port(0U, &fic_pmic_dev, AXP2101_REG_ICC_CFG, &icc_500ma, 1);
 
         FicAxp2101Status_t st = {0};
         fic_axp2101_read(&st);
@@ -115,7 +115,7 @@ void fic_axp2101_read(FicAxp2101Status_t *status)
     uint8_t st[2] = {0};
     bool raw_vbus_good = false;
     bool bat_present   = false;
-    const bool st_ok = (fic_i2c_read_buff(fic_pmic_dev, AXP2101_REG_STATUS1, st, 2) == ESP_OK);
+    const bool st_ok = (fic_i2c_read_buff_ptr_port(0U, &fic_pmic_dev, AXP2101_REG_STATUS1, st, 2) == ESP_OK);
     // Running system cannot physically have STATUS1==0x00 && STATUS2==0x00 or repeated 0x61/0x71 sentinel bytes
     const bool st_valid = st_ok && !(st[0] == 0x00U && st[1] == 0x00U) && !fic_i2c_has_sentinel_run(st, sizeof(st), 2U);
     if (st_valid) {
@@ -139,7 +139,7 @@ void fic_axp2101_read(FicAxp2101Status_t *status)
     // floats near full-scale (0x3FF2 = 16,370 mV = 16.37V), which previously latched vbus_good=true.
     if (raw_vbus_good) {
         uint8_t vbus_raw[2] = {0};
-        if (fic_i2c_read_buff(fic_pmic_dev, AXP2101_REG_VBUS_H, vbus_raw, 2) == ESP_OK) {
+        if (fic_i2c_read_buff_ptr_port(0U, &fic_pmic_dev, AXP2101_REG_VBUS_H, vbus_raw, 2) == ESP_OK) {
             uint16_t vbus_mv = ((uint16_t)(vbus_raw[0] & 0x3F) << 8) | vbus_raw[1];
             if (vbus_mv >= 3800 && vbus_mv <= 6500) {
                 status->vbus_voltage_v = (float)vbus_mv / 1000.0f;
@@ -157,7 +157,7 @@ void fic_axp2101_read(FicAxp2101Status_t *status)
 
     if (bat_present) {
         uint8_t vbat_raw[2] = {0};
-        if (fic_i2c_read_buff(fic_pmic_dev, AXP2101_REG_VBAT_H, vbat_raw, 2) == ESP_OK) {
+        if (fic_i2c_read_buff_ptr_port(0U, &fic_pmic_dev, AXP2101_REG_VBAT_H, vbat_raw, 2) == ESP_OK) {
             uint16_t mv = ((uint16_t)(vbat_raw[0] & 0x3F) << 8) | vbat_raw[1];
             if (mv >= 2500 && mv <= 4550) {
                 status->battery_voltage_v = (float)mv / 1000.0f;
@@ -168,7 +168,7 @@ void fic_axp2101_read(FicAxp2101Status_t *status)
     }
 
     uint8_t pct = 0;
-    if (fic_i2c_read_buff(fic_pmic_dev, AXP2101_REG_BAT_PERCENT, &pct, 1) == ESP_OK) {
+    if (fic_i2c_read_buff_ptr_port(0U, &fic_pmic_dev, AXP2101_REG_BAT_PERCENT, &pct, 1) == ESP_OK) {
         if (pct <= 100) {
             status->battery_percent = pct;
         } else if (status->battery_voltage_v > 3.0f) {
@@ -186,8 +186,8 @@ void fic_axp2101_power_off(void)
     if (fic_pmic_dev == NULL || !s_axp_online) return;
     axp_log("[PMIC] Initiating AXP2101 Soft PWROFF...\n");
     uint8_t reg_val = 0;
-    if (fic_i2c_read_buff(fic_pmic_dev, AXP2101_REG_COMM_CFG, &reg_val, 1) == ESP_OK) {
+    if (fic_i2c_read_buff_ptr_port(0U, &fic_pmic_dev, AXP2101_REG_COMM_CFG, &reg_val, 1) == ESP_OK) {
         reg_val |= 0x01; // Bit 0 = Soft PWROFF
-        fic_i2c_write_buff(fic_pmic_dev, AXP2101_REG_COMM_CFG, &reg_val, 1);
+        fic_i2c_write_buff_ptr_port(0U, &fic_pmic_dev, AXP2101_REG_COMM_CFG, &reg_val, 1);
     }
 }

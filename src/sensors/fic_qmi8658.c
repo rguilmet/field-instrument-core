@@ -41,11 +41,11 @@ void fic_qmi8658_init(void)
     }
 
     uint8_t who_am_i = 0;
-    esp_err_t err = fic_i2c_read_buff(fic_imu_dev, 0x00, &who_am_i, 1);
+    esp_err_t err = fic_i2c_read_buff_ptr_port(0U, &fic_imu_dev, 0x00, &who_am_i, 1);
 
     // Abort early during runtime recovery if both WHO_AM_I and soft-reset fail so we do not flood a recovering I2C0 bus
     uint8_t ctrl_buf = 0xB0;
-    uint8_t rst_err  = fic_i2c_write_buff(fic_imu_dev, 0x60, &ctrl_buf, 1);
+    uint8_t rst_err  = fic_i2c_write_buff_ptr_port(0U, &fic_imu_dev, 0x60, &ctrl_buf, 1);
     if (err != 0 && rst_err != 0) {
         imu_log("[IMU] QMI8658 (0x6B) unreachable during init/recovery (err=%d) -- aborting config burst\n", (int)err);
         return;
@@ -55,7 +55,7 @@ void fic_qmi8658_init(void)
     // 2. Poll RST_RESULT (0x4D) until reset completion bit (0x80) is asserted
     uint8_t rst_result = 0;
     for (int retry = 0; retry < 10; retry++) {
-        if (fic_i2c_read_buff(fic_imu_dev, 0x4D, &rst_result, 1) == 0 && (rst_result & 0x80)) {
+        if (fic_i2c_read_buff_ptr_port(0U, &fic_imu_dev, 0x4D, &rst_result, 1) == 0 && (rst_result & 0x80)) {
             break;
         }
         vTaskDelay(pdMS_TO_TICKS(5));
@@ -63,35 +63,35 @@ void fic_qmi8658_init(void)
 
     // 3. CTRL7 (0x08): Disable sensors during configuration (required by silicon errata before writing CTRL2/CTRL3)
     ctrl_buf = 0x00;
-    fic_i2c_write_buff(fic_imu_dev, 0x08, &ctrl_buf, 1);
+    fic_i2c_write_buff_ptr_port(0U, &fic_imu_dev, 0x08, &ctrl_buf, 1);
 
     // 4. CTRL1 (0x02): Enable Address Auto-Increment (Bit 6 = 1 -> 0x40)
     ctrl_buf = 0x40;
-    fic_i2c_write_buff(fic_imu_dev, 0x02, &ctrl_buf, 1);
+    fic_i2c_write_buff_ptr_port(0U, &fic_imu_dev, 0x02, &ctrl_buf, 1);
 
     // 5. CTRL2 (0x03): Accel Config (4g range = 0x10, 62.5Hz ODR = 0x07 -> 0x17, NO self-test bit 7)
     ctrl_buf = 0x17;
-    fic_i2c_write_buff(fic_imu_dev, 0x03, &ctrl_buf, 1);
+    fic_i2c_write_buff_ptr_port(0U, &fic_imu_dev, 0x03, &ctrl_buf, 1);
 
     // 6. CTRL3 (0x04): Gyro Config (512dps range = 0x50, 62.5Hz ODR = 0x07 -> 0x57, NO self-test bit 7)
     ctrl_buf = 0x57;
-    fic_i2c_write_buff(fic_imu_dev, 0x04, &ctrl_buf, 1);
+    fic_i2c_write_buff_ptr_port(0U, &fic_imu_dev, 0x04, &ctrl_buf, 1);
 
     // 7. CTRL5 (0x06): Low-Pass Filter (LPF_MODE_0 = 0x00, enable filters for accel & gyro = 0x11)
     ctrl_buf = 0x11;
-    fic_i2c_write_buff(fic_imu_dev, 0x06, &ctrl_buf, 1);
+    fic_i2c_write_buff_ptr_port(0U, &fic_imu_dev, 0x06, &ctrl_buf, 1);
 
     // 8. CTRL6 (0x07): Disable AttitudeEngine Motion On Demand
     ctrl_buf = 0x00;
-    fic_i2c_write_buff(fic_imu_dev, 0x07, &ctrl_buf, 1);
+    fic_i2c_write_buff_ptr_port(0U, &fic_imu_dev, 0x07, &ctrl_buf, 1);
 
     // 9. CTRL8 (0x09): Handshake configuration
     ctrl_buf = 0x80;
-    fic_i2c_write_buff(fic_imu_dev, 0x09, &ctrl_buf, 1);
+    fic_i2c_write_buff_ptr_port(0U, &fic_imu_dev, 0x09, &ctrl_buf, 1);
 
     // 10. CTRL7 (0x08): Enable internal high-speed clock (0x40) + Gyro (0x02) + Accel (0x01) -> 0x43
     ctrl_buf = 0x43;
-    fic_i2c_write_buff(fic_imu_dev, 0x08, &ctrl_buf, 1);
+    fic_i2c_write_buff_ptr_port(0U, &fic_imu_dev, 0x08, &ctrl_buf, 1);
     vTaskDelay(pdMS_TO_TICKS(15));
 
     if (err == 0 && who_am_i == 0x05) {
@@ -127,7 +127,7 @@ void fic_qmi8658_read(float *acc, float *gyr, int16_t *temp)
     // Direct read 12 bytes from QMI8658_AX_L (0x35).
     // Address auto-increment reads AX_L, AX_H, AY_L, AY_H, AZ_L, AZ_H, GX_L, GX_H, GY_L, GY_H, GZ_L, GZ_H in one I2C transaction.
     uint8_t raw[12] = {0};
-    uint8_t err = fic_i2c_read_buff(fic_imu_dev, 0x35, raw, 12);
+    uint8_t err = fic_i2c_read_buff_ptr_port(0U, &fic_imu_dev, 0x35, raw, 12);
     if (err == 0 && !imu_raw_is_corrupt(raw)) {
         int16_t ax = (int16_t)(((uint16_t)raw[1] << 8) | raw[0]);
         int16_t ay = (int16_t)(((uint16_t)raw[3] << 8) | raw[2]);

@@ -33,9 +33,9 @@ static bool rtc_i2c_custom_cb(uint8_t addr, uint8_t reg, uint8_t *buf, size_t le
     (void)addr;
     int reg_addr = writeReg ? reg : -1;
     if (isWrite) {
-        return fic_i2c_write_buff(fic_rtc_dev, reg_addr, buf, (uint8_t)len) == ESP_OK;
+        return fic_i2c_write_buff_ptr_port(0U, &fic_rtc_dev, reg_addr, buf, (uint8_t)len) == ESP_OK;
     } else {
-        return fic_i2c_read_buff(fic_rtc_dev, reg_addr, buf, (uint8_t)len) == ESP_OK;
+        return fic_i2c_read_buff_ptr_port(0U, &fic_rtc_dev, reg_addr, buf, (uint8_t)len) == ESP_OK;
     }
 }
 

@@ -171,11 +171,9 @@ static void TouchInputReadCallback(lv_indev_t *indev, lv_indev_data_t *indevData
     static uint8_t  err_streak = 0;
     static uint32_t backoff_until_ms = 0;
 
-    i2c_master_dev_handle_t touch_dev = s_disp_cfg.touch_dev_handle;
-    if (touch_dev == NULL) {
-        touch_dev = fic_touch_dev;
-    }
-    if (touch_dev == NULL) {
+    const i2c_master_dev_handle_t *touch_dev_ptr =
+        (s_disp_cfg.touch_dev_handle != NULL) ? &s_disp_cfg.touch_dev_handle : &fic_touch_dev;
+    if (*touch_dev_ptr == NULL) {
         indevData->point.x = last_x;
         indevData->point.y = last_y;
         indevData->state   = LV_INDEV_STATE_RELEASED;
@@ -196,7 +194,7 @@ static void TouchInputReadCallback(lv_indev_t *indev, lv_indev_data_t *indevData
 
     bool touch_log_enabled = (s_disp_cfg.touch_log_enabled_cb != NULL) && s_disp_cfg.touch_log_enabled_cb();
     bool corrupt_sentinel = false;
-    esp_err_t err = fic_i2c_write_read_dev_port(s_disp_cfg.touch_i2c_port, touch_dev, read_touchpad_cmd, 11, buff, 14);
+    esp_err_t err = fic_i2c_write_read_dev_ptr_port(s_disp_cfg.touch_i2c_port, touch_dev_ptr, read_touchpad_cmd, 11, buff, 14);
     if (err == ESP_OK) {
         err_streak = 0;
         // Reject corrupt 0x61 / 0x71 repeated-sentinel I2C glitches in addition to 0xFF invalid frames

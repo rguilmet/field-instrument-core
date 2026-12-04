@@ -1,5 +1,13 @@
 # Changelog
 
+## [v1.2.10] - 2026-12-04
+### Fixed
+- **I2C Bus-Reinit Handle Use-After-Free (`src/bus/fic_i2c_*.{h,c}`, `src/display/fic_lvgl_port.c`, `src/power/fic_axp2101.c`, `src/sensors/fic_qmi8658.c`, `src/rtc/fic_pcf85063.cpp`, `src/sensors/fic_mmc5983ma.cpp`):**
+  - Added lock-safe `*_ptr_port()` I2C transfer APIs (`fic_i2c_write_buff_ptr_port()`, `fic_i2c_read_buff_ptr_port()`, `fic_i2c_write_read_dev_ptr_port()`, `fic_i2c_read_buff_stop_start_ptr_port()`) that acquire `fic_i2c_lock_port()` *before* dereferencing the managed `i2c_master_dev_handle_t` global, eliminating the Priority-3 (`fic_lvgl_port_task` Touch) vs. Priority-2 (`RoverUI` PMIC `err=0x103` -> Tier-2 `fic_i2c_reinit_bus()`) `xQueueSemaphoreTake(NULL)` crash when a bus teardown runs between handle copy and mutex acquisition.
+  - Added `reinit_gen` generation guards to all legacy by-value `fic_i2c_*_port()` wrappers and ensured fallback `i2c_master_bus_reset()` paths in `fic_i2c_reinit_bus()` and `fic_i2c_reinit_bus1()` always re-attach standard device handles.
+- **Wi-Fi Portal Download Hardening (`src/net/fic_web_portal.cpp`):**
+  - Replaced `WebServer::streamFile()` in `handleDownload()` (which emitted duplicate `Content-Length` and `Connection: close` headers and ran unthrottled without `fs_mux` or client-disconnect checks) with `fs_mux`-guarded `2048 B` chunked streaming, clean single headers, client disconnect abort handling, and periodic `1 ms` RTOS yields every `16 KB`.
+
 ## [v1.2.9] - 2026-12-04
 ### Changed
 - **Balanced 9-DOF Madgwick `beta` (`src/fusion/fic_ahrs_9dof.cpp`):** Adjusted `ahrs_9dof_default_config()` `beta` from `0.15f` to `0.10f` while keeping `accel_gate_g = 0.22f` and `gyro_gate_dps = 90.0f`, cutting stationary MEMS `P/R` noise ~35% while maintaining `2x` faster tilt convergence than `0.05f`.

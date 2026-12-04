@@ -48,13 +48,9 @@ void fic_i2c_report_status(i2c_master_dev_handle_t dev_handle, const char *actio
     fic_i2c_report_status_port(port, dev_handle, action, err_code);
 }
 
-uint8_t fic_i2c_write_buff_port(uint8_t port, i2c_master_dev_handle_t dev_handle, int reg, uint8_t *buf, uint8_t len)
+static uint8_t i2c_write_buff_exec_locked(uint8_t port, i2c_master_dev_handle_t dev_handle, int reg, uint8_t *buf, uint8_t len)
 {
-    if (port > 1U || !fic_i2c_lock_port(port, 200)) {
-        return 1;
-    }
-    if (dev_handle == NULL) {
-        fic_i2c_unlock_port(port);
+    if (dev_handle == NULL || *g_fic_i2c_ports[port].bus_ptr == NULL) {
         return 1;
     }
     esp_err_t ret;
@@ -73,17 +69,12 @@ uint8_t fic_i2c_write_buff_port(uint8_t port, i2c_master_dev_handle_t dev_handle
     } else {
         fic_i2c_recover_port_locked(port, "Write", dev_handle, reg, ret);
     }
-    fic_i2c_unlock_port(port);
     return (ret == ESP_OK) ? 0 : 1;
 }
 
-uint8_t fic_i2c_read_buff_port(uint8_t port, i2c_master_dev_handle_t dev_handle, int reg, uint8_t *buf, uint8_t len)
+static uint8_t i2c_read_buff_exec_locked(uint8_t port, i2c_master_dev_handle_t dev_handle, int reg, uint8_t *buf, uint8_t len)
 {
-    if (port > 1U || !fic_i2c_lock_port(port, 200)) {
-        return 1;
-    }
-    if (dev_handle == NULL) {
-        fic_i2c_unlock_port(port);
+    if (dev_handle == NULL || *g_fic_i2c_ports[port].bus_ptr == NULL) {
         return 1;
     }
     esp_err_t ret;
@@ -98,8 +89,74 @@ uint8_t fic_i2c_read_buff_port(uint8_t port, i2c_master_dev_handle_t dev_handle,
     } else {
         fic_i2c_recover_port_locked(port, "Read", dev_handle, reg, ret);
     }
-    fic_i2c_unlock_port(port);
     return (ret == ESP_OK) ? 0 : 1;
+}
+
+static uint8_t i2c_write_read_dev_exec_locked(uint8_t port, i2c_master_dev_handle_t dev_handle, uint8_t *writeBuf, uint8_t writeLen, uint8_t *readBuf, uint8_t readLen)
+{
+    if (dev_handle == NULL || *g_fic_i2c_ports[port].bus_ptr == NULL) {
+        return 1;
+    }
+    esp_err_t ret = i2c_master_transmit_receive(dev_handle, writeBuf, writeLen, readBuf, readLen, g_fic_i2c_timeout_ticks);
+    if (ret == ESP_OK) {
+        g_fic_i2c_ports[port].consec_timeouts = 0;
+    } else {
+        fic_i2c_recover_port_locked(port, "WriteRead", dev_handle, -1, ret);
+    }
+    return (ret == ESP_OK) ? 0 : 1;
+}
+
+static uint8_t i2c_read_buff_stop_start_exec_locked(uint8_t port, i2c_master_dev_handle_t dev_handle, uint8_t reg, uint8_t *buf, uint8_t len)
+{
+    if (dev_handle == NULL || *g_fic_i2c_ports[port].bus_ptr == NULL) {
+        return 1;
+    }
+    esp_err_t ret = i2c_master_transmit(dev_handle, &reg, 1, g_fic_i2c_timeout_ticks);
+    if (ret == ESP_OK) {
+        ret = i2c_master_receive(dev_handle, buf, len, g_fic_i2c_timeout_ticks);
+    }
+    if (ret == ESP_OK) {
+        g_fic_i2c_ports[port].consec_timeouts = 0;
+    } else {
+        fic_i2c_recover_port_locked(port, "Read", dev_handle, (int)reg, ret);
+    }
+    return (ret == ESP_OK) ? 0 : 1;
+}
+
+uint8_t fic_i2c_write_buff_port(uint8_t port, i2c_master_dev_handle_t dev_handle, int reg, uint8_t *buf, uint8_t len)
+{
+    if (port > 1U) {
+        return 1;
+    }
+    const uint32_t gen_before = g_fic_i2c_ports[port].reinit_gen;
+    if (!fic_i2c_lock_port(port, 200)) {
+        return 1;
+    }
+    if (g_fic_i2c_ports[port].reinit_gen != gen_before) {
+        fic_i2c_unlock_port(port);
+        return 1;
+    }
+    uint8_t rc = i2c_write_buff_exec_locked(port, dev_handle, reg, buf, len);
+    fic_i2c_unlock_port(port);
+    return rc;
+}
+
+uint8_t fic_i2c_read_buff_port(uint8_t port, i2c_master_dev_handle_t dev_handle, int reg, uint8_t *buf, uint8_t len)
+{
+    if (port > 1U) {
+        return 1;
+    }
+    const uint32_t gen_before = g_fic_i2c_ports[port].reinit_gen;
+    if (!fic_i2c_lock_port(port, 200)) {
+        return 1;
+    }
+    if (g_fic_i2c_ports[port].reinit_gen != gen_before) {
+        fic_i2c_unlock_port(port);
+        return 1;
+    }
+    uint8_t rc = i2c_read_buff_exec_locked(port, dev_handle, reg, buf, len);
+    fic_i2c_unlock_port(port);
+    return rc;
 }
 
 uint8_t fic_i2c_write_buff(i2c_master_dev_handle_t dev_handle, int reg, uint8_t *buf, uint8_t len)
@@ -109,21 +166,20 @@ uint8_t fic_i2c_write_buff(i2c_master_dev_handle_t dev_handle, int reg, uint8_t 
 
 uint8_t fic_i2c_write_read_dev_port(uint8_t port, i2c_master_dev_handle_t dev_handle, uint8_t *writeBuf, uint8_t writeLen, uint8_t *readBuf, uint8_t readLen)
 {
-    if (port > 1U || !fic_i2c_lock_port(port, 200)) {
+    if (port > 1U) {
         return 1;
     }
-    if (dev_handle == NULL) {
+    const uint32_t gen_before = g_fic_i2c_ports[port].reinit_gen;
+    if (!fic_i2c_lock_port(port, 200)) {
+        return 1;
+    }
+    if (g_fic_i2c_ports[port].reinit_gen != gen_before) {
         fic_i2c_unlock_port(port);
         return 1;
     }
-    esp_err_t ret = i2c_master_transmit_receive(dev_handle, writeBuf, writeLen, readBuf, readLen, g_fic_i2c_timeout_ticks);
-    if (ret == ESP_OK) {
-        g_fic_i2c_ports[port].consec_timeouts = 0;
-    } else {
-        fic_i2c_recover_port_locked(port, "WriteRead", dev_handle, -1, ret);
-    }
+    uint8_t rc = i2c_write_read_dev_exec_locked(port, dev_handle, writeBuf, writeLen, readBuf, readLen);
     fic_i2c_unlock_port(port);
-    return (ret == ESP_OK) ? 0 : 1;
+    return rc;
 }
 
 uint8_t fic_i2c_write_read_dev(i2c_master_dev_handle_t dev_handle, uint8_t *writeBuf, uint8_t writeLen, uint8_t *readBuf, uint8_t readLen)
@@ -138,27 +194,67 @@ uint8_t fic_i2c_read_buff(i2c_master_dev_handle_t dev_handle, int reg, uint8_t *
 
 uint8_t fic_i2c_read_buff_stop_start_port(uint8_t port, i2c_master_dev_handle_t dev_handle, uint8_t reg, uint8_t *buf, uint8_t len)
 {
-    if (port > 1U || buf == NULL || len == 0U || !fic_i2c_lock_port(port, 200)) {
+    if (port > 1U || buf == NULL || len == 0U) {
         return 1;
     }
-    if (dev_handle == NULL) {
+    const uint32_t gen_before = g_fic_i2c_ports[port].reinit_gen;
+    if (!fic_i2c_lock_port(port, 200)) {
+        return 1;
+    }
+    if (g_fic_i2c_ports[port].reinit_gen != gen_before) {
         fic_i2c_unlock_port(port);
         return 1;
     }
-    esp_err_t ret = i2c_master_transmit(dev_handle, &reg, 1, g_fic_i2c_timeout_ticks);
-    if (ret == ESP_OK) {
-        ret = i2c_master_receive(dev_handle, buf, len, g_fic_i2c_timeout_ticks);
-    }
-    if (ret == ESP_OK) {
-        g_fic_i2c_ports[port].consec_timeouts = 0;
-    } else {
-        fic_i2c_recover_port_locked(port, "Read", dev_handle, (int)reg, ret);
-    }
+    uint8_t rc = i2c_read_buff_stop_start_exec_locked(port, dev_handle, reg, buf, len);
     fic_i2c_unlock_port(port);
-    return (ret == ESP_OK) ? 0 : 1;
+    return rc;
 }
 
 uint8_t fic_i2c_read_buff_stop_start(i2c_master_dev_handle_t dev_handle, uint8_t reg, uint8_t *buf, uint8_t len)
 {
     return fic_i2c_read_buff_stop_start_port(0U, dev_handle, reg, buf, len);
+}
+
+uint8_t fic_i2c_write_buff_ptr_port(uint8_t port, const i2c_master_dev_handle_t *dev_ptr, int reg, uint8_t *buf, uint8_t len)
+{
+    if (port > 1U || dev_ptr == NULL || !fic_i2c_lock_port(port, 200)) {
+        return 1;
+    }
+    i2c_master_dev_handle_t dev_handle = *dev_ptr;
+    uint8_t rc = i2c_write_buff_exec_locked(port, dev_handle, reg, buf, len);
+    fic_i2c_unlock_port(port);
+    return rc;
+}
+
+uint8_t fic_i2c_read_buff_ptr_port(uint8_t port, const i2c_master_dev_handle_t *dev_ptr, int reg, uint8_t *buf, uint8_t len)
+{
+    if (port > 1U || dev_ptr == NULL || !fic_i2c_lock_port(port, 200)) {
+        return 1;
+    }
+    i2c_master_dev_handle_t dev_handle = *dev_ptr;
+    uint8_t rc = i2c_read_buff_exec_locked(port, dev_handle, reg, buf, len);
+    fic_i2c_unlock_port(port);
+    return rc;
+}
+
+uint8_t fic_i2c_write_read_dev_ptr_port(uint8_t port, const i2c_master_dev_handle_t *dev_ptr, uint8_t *writeBuf, uint8_t writeLen, uint8_t *readBuf, uint8_t readLen)
+{
+    if (port > 1U || dev_ptr == NULL || !fic_i2c_lock_port(port, 200)) {
+        return 1;
+    }
+    i2c_master_dev_handle_t dev_handle = *dev_ptr;
+    uint8_t rc = i2c_write_read_dev_exec_locked(port, dev_handle, writeBuf, writeLen, readBuf, readLen);
+    fic_i2c_unlock_port(port);
+    return rc;
+}
+
+uint8_t fic_i2c_read_buff_stop_start_ptr_port(uint8_t port, const i2c_master_dev_handle_t *dev_ptr, uint8_t reg, uint8_t *buf, uint8_t len)
+{
+    if (port > 1U || dev_ptr == NULL || buf == NULL || len == 0U || !fic_i2c_lock_port(port, 200)) {
+        return 1;
+    }
+    i2c_master_dev_handle_t dev_handle = *dev_ptr;
+    uint8_t rc = i2c_read_buff_stop_start_exec_locked(port, dev_handle, reg, buf, len);
+    fic_i2c_unlock_port(port);
+    return rc;
 }

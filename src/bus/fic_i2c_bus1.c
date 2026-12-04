@@ -28,6 +28,27 @@ void fic_i2c_recover_bus1(void)
     fic_i2c_unlock_port(1U);
 }
 
+static void fic_i2c1_add_touch_locked(const FicI2cAuxCfg_t *cfg)
+{
+    if (cfg == NULL || fic_i2c1_bus == NULL) {
+        return;
+    }
+    if (cfg->addr_touch != 0U && fic_touch_dev == NULL) {
+        i2c_device_config_t touch_cfg = {
+            .dev_addr_length = I2C_ADDR_BIT_LEN_7,
+            .device_address  = cfg->addr_touch,
+            .scl_speed_hz    = cfg->speed_hz ? cfg->speed_hz : 200000U,
+            .scl_wait_us     = cfg->scl_wait_us ? cfg->scl_wait_us : 20000U,
+        };
+        esp_err_t touch_err = i2c_master_bus_add_device(fic_i2c1_bus, &touch_cfg, &fic_touch_dev);
+        if (touch_err != ESP_OK) {
+            fic_touch_dev = NULL;
+            fic_i2c_internal_log("[I2C1 WARN] add touch 0x%02X failed err=0x%X\n",
+                                 cfg->addr_touch, (unsigned int)touch_err);
+        }
+    }
+}
+
 bool fic_i2c1_bringup_locked(const FicI2cAuxCfg_t *cfg)
 {
     if (cfg == NULL || !cfg->enabled || cfg->scl_pin < 0 || cfg->sda_pin < 0) {
@@ -67,20 +88,7 @@ bool fic_i2c1_bringup_locked(const FicI2cAuxCfg_t *cfg)
     }
     i2c_master_bus_reset(fic_i2c1_bus);
     vTaskDelay(pdMS_TO_TICKS(10));
-    if (cfg->addr_touch != 0U && fic_touch_dev == NULL) {
-        i2c_device_config_t touch_cfg = {
-            .dev_addr_length = I2C_ADDR_BIT_LEN_7,
-            .device_address  = cfg->addr_touch,
-            .scl_speed_hz    = cfg->speed_hz ? cfg->speed_hz : 200000U,
-            .scl_wait_us     = cfg->scl_wait_us ? cfg->scl_wait_us : 20000U,
-        };
-        esp_err_t touch_err = i2c_master_bus_add_device(fic_i2c1_bus, &touch_cfg, &fic_touch_dev);
-        if (touch_err != ESP_OK) {
-            fic_touch_dev = NULL;
-            fic_i2c_internal_log("[I2C1 WARN] add touch 0x%02X failed err=0x%X\n",
-                                 cfg->addr_touch, (unsigned int)touch_err);
-        }
-    }
+    fic_i2c1_add_touch_locked(cfg);
     return true;
 }
 
@@ -125,6 +133,7 @@ void fic_i2c_reinit_bus1(void)
     if (!g_fic_i2c1_configured || !fic_i2c_lock_port(1U, 500)) {
         return;
     }
+    g_fic_i2c_ports[1].reinit_gen = g_fic_i2c_ports[1].reinit_gen + 1U;
     fic_i2c_invoke_hooks_port(1U, false);
 
     if (fic_touch_dev != NULL && g_fic_i2c1_cfg.addr_touch != 0U) {
@@ -148,6 +157,8 @@ void fic_i2c_reinit_bus1(void)
     if (fic_i2c1_bus == NULL) {
         vTaskDelay(pdMS_TO_TICKS(10));
         (void)fic_i2c1_bringup_locked(&g_fic_i2c1_cfg);
+    } else {
+        fic_i2c1_add_touch_locked(&g_fic_i2c1_cfg);
     }
     if (g_fic_beam_imu_addr != 0 && g_fic_beam_imu_bus == 1U && fic_i2c1_bus != NULL) {
         (void)fic_i2c_attach_beam_imu_locked(1U, g_fic_beam_imu_addr);

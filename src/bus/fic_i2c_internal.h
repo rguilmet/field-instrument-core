@@ -22,6 +22,7 @@ typedef struct {
     uint32_t                sda_in_idx;
     i2c_master_bus_handle_t *bus_ptr;
     SemaphoreHandle_t       mutex;
+    volatile uint32_t       reinit_gen;
     uint8_t                 consec_timeouts;
     uint32_t                last_gpio_clear_ms;
     uint32_t                last_reinit_ms;

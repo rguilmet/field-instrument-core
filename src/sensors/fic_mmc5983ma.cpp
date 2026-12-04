@@ -84,23 +84,20 @@ static float                   s_soft_iron[3][3]   = {
         }                                           \
     } while (0)
 
-static i2c_master_dev_handle_t active_mag_handle(void)
+static const i2c_master_dev_handle_t *active_mag_handle_ptr(void)
 {
-    return (s_mag_dev_handle != nullptr) ? s_mag_dev_handle : fic_mag_dev;
+    return (s_mag_dev_handle != nullptr) ? &s_mag_dev_handle : &fic_mag_dev;
 }
 
 static bool mmc5983ma_write_reg(uint8_t reg, uint8_t val)
 {
-    i2c_master_dev_handle_t h = active_mag_handle();
-    if (h == nullptr) return false;
-    return (fic_i2c_write_buff(h, reg, &val, 1) == 0);
+    return (fic_i2c_write_buff_ptr_port(0U, active_mag_handle_ptr(), reg, &val, 1) == 0);
 }
 
 static bool mmc5983ma_read_regs(uint8_t reg, uint8_t *buf, uint8_t len)
 {
-    i2c_master_dev_handle_t h = active_mag_handle();
-    if (h == nullptr || !buf) return false;
-    return (fic_i2c_read_buff(h, reg, buf, len) == 0);
+    if (!buf) return false;
+    return (fic_i2c_read_buff_ptr_port(0U, active_mag_handle_ptr(), reg, buf, len) == 0);
 }
 
 static bool mmc5983ma_read_raw_18bit(uint32_t raw_xyz[3])
@@ -220,9 +217,10 @@ extern "C" bool fic_mmc5983ma_init_with_device(i2c_master_dev_handle_t dev_handl
 {
     s_mag_state.present = false;
     s_mag_state.valid   = false;
-    s_mag_dev_handle    = dev_handle;
+    // Keep s_mag_dev_handle null when bound to fic_mag_dev so runtime bus reinit tracks &fic_mag_dev live
+    s_mag_dev_handle    = (dev_handle == fic_mag_dev) ? nullptr : dev_handle;
 
-    if (active_mag_handle() == nullptr) {
+    if (*active_mag_handle_ptr() == nullptr) {
         return false;
     }
 

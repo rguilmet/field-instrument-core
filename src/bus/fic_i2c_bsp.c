@@ -37,6 +37,7 @@ fic_i2c_port_state_t g_fic_i2c_ports[2] = {
         .sda_in_idx  = I2CEXT0_SDA_IN_IDX,
         .bus_ptr = &fic_i2c0_bus,
         .mutex = NULL,
+        .reinit_gen = 0,
         .consec_timeouts = 0,
         .last_gpio_clear_ms = 0,
         .last_reinit_ms = 0,
@@ -53,6 +54,7 @@ fic_i2c_port_state_t g_fic_i2c_ports[2] = {
         .sda_in_idx  = I2CEXT1_SDA_IN_IDX,
         .bus_ptr = &fic_i2c1_bus,
         .mutex = NULL,
+        .reinit_gen = 0,
         .consec_timeouts = 0,
         .last_gpio_clear_ms = 0,
         .last_reinit_ms = 0,
@@ -469,6 +471,40 @@ bool fic_i2c_add_i2c0_device(uint8_t dev_addr, uint32_t scl_speed_hz, i2c_master
     return fic_i2c_add_device_on_port(0U, dev_addr, spd, wait_us, out_handle);
 }
 
+static void fic_i2c0_add_std_devices_locked(const FicI2cBusCfg_t *cfg)
+{
+    if (cfg == NULL || fic_i2c0_bus == NULL) {
+        return;
+    }
+    const uint32_t speed_hz = cfg->speed_hz ? cfg->speed_hz : 400000U;
+    const uint32_t wait_us  = cfg->scl_wait_us ? cfg->scl_wait_us : 20000U;
+
+    struct {
+        uint8_t                  addr;
+        i2c_master_dev_handle_t *handle;
+    } devs[] = {
+        { cfg->addr_rtc,   &fic_rtc_dev },
+        { cfg->addr_imu,   &fic_imu_dev },
+        { cfg->addr_touch, &fic_touch_dev },
+        { cfg->addr_pmic,  &fic_pmic_dev },
+        { cfg->addr_mag,   &fic_mag_dev },
+    };
+
+    for (size_t i = 0; i < (sizeof(devs) / sizeof(devs[0])); i++) {
+        if (devs[i].addr != 0U && *(devs[i].handle) == NULL) {
+            i2c_device_config_t dev_cfg = {
+                .dev_addr_length = I2C_ADDR_BIT_LEN_7,
+                .device_address  = devs[i].addr,
+                .scl_speed_hz    = speed_hz,
+                .scl_wait_us     = wait_us,
+            };
+            if (i2c_master_bus_add_device(fic_i2c0_bus, &dev_cfg, devs[i].handle) != ESP_OK) {
+                *(devs[i].handle) = NULL;
+            }
+        }
+    }
+}
+
 static bool fic_i2c0_bringup_locked(const FicI2cBusCfg_t *cfg)
 {
     if (cfg == NULL || cfg->scl_pin < 0 || cfg->sda_pin < 0) {
@@ -507,33 +543,7 @@ static bool fic_i2c0_bringup_locked(const FicI2cBusCfg_t *cfg)
     i2c_master_bus_reset(fic_i2c0_bus);
     vTaskDelay(pdMS_TO_TICKS(10));
 
-    const uint32_t speed_hz = cfg->speed_hz ? cfg->speed_hz : 400000U;
-    const uint32_t wait_us  = cfg->scl_wait_us ? cfg->scl_wait_us : 20000U;
-
-    struct {
-        uint8_t                  addr;
-        i2c_master_dev_handle_t *handle;
-    } devs[] = {
-        { cfg->addr_rtc,   &fic_rtc_dev },
-        { cfg->addr_imu,   &fic_imu_dev },
-        { cfg->addr_touch, &fic_touch_dev },
-        { cfg->addr_pmic,  &fic_pmic_dev },
-        { cfg->addr_mag,   &fic_mag_dev },
-    };
-
-    for (size_t i = 0; i < (sizeof(devs) / sizeof(devs[0])); i++) {
-        if (devs[i].addr != 0U) {
-            i2c_device_config_t dev_cfg = {
-                .dev_addr_length = I2C_ADDR_BIT_LEN_7,
-                .device_address  = devs[i].addr,
-                .scl_speed_hz    = speed_hz,
-                .scl_wait_us     = wait_us,
-            };
-            if (i2c_master_bus_add_device(fic_i2c0_bus, &dev_cfg, devs[i].handle) != ESP_OK) {
-                *(devs[i].handle) = NULL;
-            }
-        }
-    }
+    fic_i2c0_add_std_devices_locked(cfg);
     return true;
 }
 
@@ -663,6 +673,7 @@ void fic_i2c_reinit_bus(void)
     if (!g_fic_i2c0_configured || !fic_i2c_lock_port(0U, 500)) {
         return;
     }
+    g_fic_i2c_ports[0].reinit_gen = g_fic_i2c_ports[0].reinit_gen + 1U;
     fic_i2c_invoke_hooks_port(0U, false);
 
     if (fic_rtc_dev)      { i2c_master_bus_rm_device(fic_rtc_dev);      fic_rtc_dev = NULL; }
@@ -692,6 +703,8 @@ void fic_i2c_reinit_bus(void)
     if (fic_i2c0_bus == NULL) {
         vTaskDelay(pdMS_TO_TICKS(10));
         (void)fic_i2c0_bringup_locked(&g_fic_i2c0_cfg);
+    } else {
+        fic_i2c0_add_std_devices_locked(&g_fic_i2c0_cfg);
     }
     if (g_fic_beam_imu_addr != 0 && g_fic_beam_imu_bus == 0U) {
         (void)fic_i2c_attach_beam_imu_locked(0U, g_fic_beam_imu_addr);

@@ -74,6 +74,10 @@ uint8_t fic_i2c_write_buff_port(uint8_t port, i2c_master_dev_handle_t dev_handle
 uint8_t fic_i2c_read_buff_port(uint8_t port, i2c_master_dev_handle_t dev_handle, int reg, uint8_t *buf, uint8_t len);
 uint8_t fic_i2c_read_buff_stop_start_port(uint8_t port, i2c_master_dev_handle_t dev_handle, uint8_t reg, uint8_t *buf, uint8_t len);
 uint8_t fic_i2c_read_buff_stop_start(i2c_master_dev_handle_t dev_handle, uint8_t reg, uint8_t *buf, uint8_t len);
+uint8_t fic_i2c_write_buff_ptr_port(uint8_t port, const i2c_master_dev_handle_t *dev_ptr, int reg, uint8_t *buf, uint8_t len);
+uint8_t fic_i2c_read_buff_ptr_port(uint8_t port, const i2c_master_dev_handle_t *dev_ptr, int reg, uint8_t *buf, uint8_t len);
+uint8_t fic_i2c_write_read_dev_ptr_port(uint8_t port, const i2c_master_dev_handle_t *dev_ptr, uint8_t *writeBuf, uint8_t writeLen, uint8_t *readBuf, uint8_t readLen);
+uint8_t fic_i2c_read_buff_stop_start_ptr_port(uint8_t port, const i2c_master_dev_handle_t *dev_ptr, uint8_t reg, uint8_t *buf, uint8_t len);
 uint8_t fic_i2c_write_buff_bus1(i2c_master_dev_handle_t dev_handle, int reg, uint8_t *buf, uint8_t len);
 uint8_t fic_i2c_read_buff_bus1(i2c_master_dev_handle_t dev_handle, int reg, uint8_t *buf, uint8_t len);
 

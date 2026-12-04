@@ -120,9 +120,31 @@ static void handleDownload(void)
     }
 
     if (!path.startsWith("/")) path = "/" + path;
+    SemaphoreHandle_t mux = active_fs_mux();
+    if (mux && xSemaphoreTake(mux, pdMS_TO_TICKS(500)) != pdTRUE) {
+        s_server->send(503, "text/plain", "Storage busy");
+        return;
+    }
     File file = target_fs->open(path, "r");
+    const size_t total_size = file ? (size_t)file.size() : 0U;
+    if (mux) xSemaphoreGive(mux);
+
     if (!file) {
         s_server->send(404, "text/plain", "File not found: " + path);
+        return;
+    }
+
+    static const size_t kChunkBytes = 2048U;
+    uint8_t *chunk_buf = (uint8_t *)heap_caps_malloc(kChunkBytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (!chunk_buf) {
+        chunk_buf = (uint8_t *)malloc(kChunkBytes);
+    }
+    if (!chunk_buf) {
+        if (!mux || xSemaphoreTake(mux, pdMS_TO_TICKS(500)) == pdTRUE) {
+            file.close();
+            if (mux) xSemaphoreGive(mux);
+        }
+        s_server->send(503, "text/plain", "Out of memory");
         return;
     }
 
@@ -144,10 +166,56 @@ static void handleDownload(void)
         s_server->sendHeader("Content-Disposition", "inline; filename=\"" + filename + "\"");
     }
     s_server->sendHeader("X-Content-Type-Options", "nosniff");
-    s_server->sendHeader("Content-Length", String(file.size()));
-    s_server->sendHeader("Connection", "close");
-    s_server->streamFile(file, mimeType);
-    file.close();
+    s_server->setContentLength(total_size);
+    s_server->send(200, mimeType, "");
+
+    auto &client = s_server->client();
+    size_t sent = 0U;
+    uint32_t chunk_idx = 0U;
+    bool aborted = false;
+    while (sent < total_size && !aborted) {
+        if (!client.connected()) {
+            break;
+        }
+        const size_t rem     = total_size - sent;
+        const size_t to_read = (rem < kChunkBytes) ? rem : kChunkBytes;
+        size_t n = 0U;
+        if (!mux || xSemaphoreTake(mux, pdMS_TO_TICKS(500)) == pdTRUE) {
+            n = file.read(chunk_buf, to_read);
+            if (mux) xSemaphoreGive(mux);
+        } else {
+            break;
+        }
+        if (n == 0U) {
+            break;
+        }
+
+        size_t off = 0U;
+        while (off < n) {
+            if (!client.connected()) {
+                aborted = true;
+                break;
+            }
+            size_t w = client.write(chunk_buf + off, n - off);
+            if (w == 0U) {
+                aborted = true;
+                break;
+            }
+            off += w;
+        }
+        sent += n;
+        chunk_idx++;
+        if ((chunk_idx & 7U) == 0U) {
+            vTaskDelay(pdMS_TO_TICKS(1));
+        }
+    }
+
+    free(chunk_buf);
+    if (!mux || xSemaphoreTake(mux, pdMS_TO_TICKS(500)) == pdTRUE) {
+        file.close();
+        if (mux) xSemaphoreGive(mux);
+    }
+    s_server->setContentLength(CONTENT_LENGTH_NOT_SET);
 }
 
 static void handleView(void)
