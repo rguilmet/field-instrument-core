@@ -56,6 +56,42 @@ void test_matrix_solver_and_ellipsoid(void)
     assert(std::fabs(center[2] - 8.0f) < 0.25f);
     assert(rms_pct < 1.0f);
 
+    // Tier 2: Constrained pole-tilt 3D sphere test (Maine 68-deg dip, |B|=52uT, hard-iron (+12,-8,+16)uT, +/-28 deg cones)
+    const float dip_rad = 68.0f * (kPi / 180.0f);
+    const float bx_e = 52.0f * std::cos(dip_rad);
+    const float bz_e = -52.0f * std::sin(dip_rad);
+    float pole_x[kN], pole_y[kN], pole_z[kN];
+    for (int i = 0; i < kN; i++) {
+        float yaw = ((float)(i % 60) / 60.0f) * 2.0f * kPi;
+        float tilt = 28.0f * (kPi / 180.0f) * ((i < 60) ? 1.0f : -1.0f);
+        float c_y = std::cos(yaw), s_y = std::sin(yaw);
+        float c_t = std::cos(tilt), s_t = std::sin(tilt);
+        float mx_h = bx_e * c_y;
+        float my_h = bx_e * s_y;
+        pole_x[i] = 12.0f + mx_h * c_t - bz_e * s_t;
+        pole_y[i] = -8.0f + my_h;
+        pole_z[i] = 16.0f + mx_h * s_t + bz_e * c_t;
+    }
+    assert(fit_ellipsoid_3d_f32(pole_x, pole_y, pole_z, kN, center, soft, &rms_pct));
+    assert(std::fabs(center[0] - 12.0f) < 0.5f);
+    assert(std::fabs(center[1] + 8.0f) < 0.5f);
+    assert(std::fabs(center[2] - 16.0f) < 0.5f);
+    assert(std::fabs(soft[0][0] - 1.0f) < 1e-4f && std::fabs(soft[0][1]) < 1e-4f);
+    assert(rms_pct < 1.0f);
+
+    // Tier 3: Flat-spin 2D-XY fallback test (sz < 1.0 uT, hard-iron (+10,-14,+18)uT)
+    float flat_x[kN], flat_y[kN], flat_z[kN];
+    for (int i = 0; i < kN; i++) {
+        float yaw = ((float)i / (float)kN) * 2.0f * kPi;
+        flat_x[i] = 10.0f + bx_e * std::cos(yaw);
+        flat_y[i] = -14.0f + bx_e * std::sin(yaw);
+        flat_z[i] = 18.0f + bz_e;
+    }
+    assert(fit_ellipsoid_3d_f32(flat_x, flat_y, flat_z, kN, center, soft, &rms_pct));
+    assert(std::fabs(center[0] - 10.0f) < 0.5f);
+    assert(std::fabs(center[1] + 14.0f) < 0.5f);
+    assert(center[2] == 0.0f);
+
     // Synthetic Kabsch 90-deg CCW rotation around Z: q = R * p => R = [[0,-1,0],[1,0,0],[0,0,1]]
     const float rx[4] = {1.0f, 0.0f, -1.0f, 0.0f};
     const float ry[4] = {0.0f, 1.0f, 0.0f, -1.0f};

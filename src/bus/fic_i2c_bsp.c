@@ -371,33 +371,35 @@ void fic_i2c_recover_port_locked(uint8_t port, const char *action, i2c_master_de
     int sda_before = gpio_get_level(ps->sda_pin);
     int scl_before = gpio_get_level(ps->scl_pin);
 
-    // Tier 1: Only run open-drain GPIO clocking if SDA or SCL is actually held LOW; never disturb idle SDA=1/SCL=1
-    if ((ps->consec_timeouts >= 3 || sda_before == 0 || scl_before == 0) &&
+    // Tier 1a: Reset the ESP32-S3 hardware I2C FSM first; only detach to bit-bang GPIO if lines stay stuck LOW (or >=3 stalls)
+    i2c_master_bus_reset(bus_handle);
+    vTaskDelay(pdMS_TO_TICKS(5));
+    int sda_post_reset = gpio_get_level(ps->sda_pin);
+    int scl_post_reset = gpio_get_level(ps->scl_pin);
+
+    if ((ps->consec_timeouts >= 3 || sda_post_reset == 0 || scl_post_reset == 0) &&
         (now - ps->last_gpio_clear_ms >= 1500U)) {
         ps->last_gpio_clear_ms = now;
-        int sda_gpio_after = sda_before;
-        if (sda_before == 0 || scl_before == 0) {
-            fic_i2c_internal_log("[I2C%u RECOVER] %u consecutive bus stalls -> running GPIO bus-clear (SDA=%d SCL=%d)\n",
-                                 (unsigned)port, (unsigned int)ps->consec_timeouts, sda_before, scl_before);
+        int sda_gpio_after = sda_post_reset;
+        if (sda_post_reset == 0 || scl_post_reset == 0) {
+            fic_i2c_internal_log("[I2C%u RECOVER] %u consecutive bus stalls (pre=%d/%d post=%d/%d) -> running GPIO bus-clear\n",
+                                 (unsigned)port, (unsigned int)ps->consec_timeouts,
+                                 sda_before, scl_before, sda_post_reset, scl_post_reset);
             (void)fic_i2c_runtime_gpio_bus_clear_locked(port, &sda_gpio_after);
+            i2c_master_bus_reset(bus_handle);
+            vTaskDelay(pdMS_TO_TICKS(5));
         }
-        i2c_master_bus_reset(bus_handle);
-        vTaskDelay(pdMS_TO_TICKS(5));
         int sda_after = gpio_get_level(ps->sda_pin);
         int scl_after = gpio_get_level(ps->scl_pin);
-        if (sda_before == 0 || scl_before == 0) {
+        if (sda_post_reset == 0 || scl_post_reset == 0) {
             fic_i2c_internal_log("[I2C%u RECOVER] Runtime bus-clear complete (GPIO SDA=%d | I2C SDA=%d SCL=%d)\n",
                                  (unsigned)port, sda_gpio_after, sda_after, scl_after);
         }
         if (sda_after == 0 || scl_after == 0 || ps->consec_timeouts >= 6) {
             escalate_reinit = true;
         }
-    } else {
-        i2c_master_bus_reset(bus_handle);
-        vTaskDelay(pdMS_TO_TICKS(5));
-        if (ps->consec_timeouts >= 6) {
-            escalate_reinit = true;
-        }
+    } else if (ps->consec_timeouts >= 6) {
+        escalate_reinit = true;
     }
 
     // Tier 2: Persistent stall (or peripheral matrix stuck LOW) -> full ESP-IDF I2C peripheral teardown & reinit
@@ -521,10 +523,12 @@ static bool fic_i2c0_bringup_locked(const FicI2cBusCfg_t *cfg)
 
     for (size_t i = 0; i < (sizeof(devs) / sizeof(devs[0])); i++) {
         if (devs[i].addr != 0U) {
+            // Cap QMI8658 at 100 kHz per-device while Touch/ES8311 stay at 400 kHz to prevent SDA stall timeouts
+            uint32_t dev_spd = (devs[i].handle == &fic_imu_dev && speed_hz > 100000U) ? 100000U : speed_hz;
             i2c_device_config_t dev_cfg = {
                 .dev_addr_length = I2C_ADDR_BIT_LEN_7,
                 .device_address  = devs[i].addr,
-                .scl_speed_hz    = speed_hz,
+                .scl_speed_hz    = dev_spd,
                 .scl_wait_us     = wait_us,
             };
             if (i2c_master_bus_add_device(fic_i2c0_bus, &dev_cfg, devs[i].handle) != ESP_OK) {

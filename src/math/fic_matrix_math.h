@@ -318,8 +318,9 @@ static inline bool fit_sphere_hard_iron_f32(const float *x,
         (float)(cv * s_xy + my),
         fit_z ? (float)(cw * s_xy + mz) : 0.0f
     };
+    const float max_center_abs = fit_z ? 250.0f : 500.0f;
     if (!isfinite(c_out[0]) || !isfinite(c_out[1]) || !isfinite(c_out[2]) ||
-        fabsf(c_out[0]) >= 500.0f || fabsf(c_out[1]) >= 500.0f || fabsf(c_out[2]) >= 500.0f) {
+        fabsf(c_out[0]) >= max_center_abs || fabsf(c_out[1]) >= max_center_abs || fabsf(c_out[2]) >= max_center_abs) {
         return false;
     }
 
@@ -545,8 +546,8 @@ static inline bool fit_ellipsoid_3d_f32(const float *x,
         }
     }
 
-    // Fallback: try 4-param 3D sphere if Z spread is large; otherwise 2D XY circle fit preserving Earth Bz
-    if (sz >= 10.0 && fit_sphere_hard_iron_f32(x, y, z, count, mx, my, mz, s_xy, true, center, soft_iron, rms_pct_out)) {
+    // Tier 2: 4-param 3D sphere for constrained tilt cones (e.g., survey pole +-25-30 deg, sz >= 4 uT); Tier 3: 2D XY circle
+    if (sz >= 4.0 && fit_sphere_hard_iron_f32(x, y, z, count, mx, my, mz, s_xy, true, center, soft_iron, rms_pct_out)) {
         return true;
     }
     return fit_sphere_hard_iron_f32(x, y, z, count, mx, my, mz, s_xy, false, center, soft_iron, rms_pct_out);

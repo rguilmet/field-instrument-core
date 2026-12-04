@@ -1,5 +1,14 @@
 # Changelog
 
+## [v1.2.6] - 2026-12-04
+### Fixed & Improved
+- **QMI8658 `I2C0` `100 kHz` + `STOP+START` Read Hardening (`src/bus/fic_i2c_bsp.{h,c}`, `src/bus/fic_i2c_rw.c`, `src/sensors/fic_qmi8658.c`):**
+  - Added `fic_i2c_read_buff_stop_start_port()` / `fic_i2c_read_buff_stop_start()` (clean `STOP` between register pointer write and read burst) and switched `fic_qmi8658_init()` / `fic_qmi8658_read()` away from Repeated-START to eliminate `err=0x103` (`ESP_ERR_INVALID_STATE`) stalls on shared `I2C0`.
+  - Capped per-device `fic_imu_dev` (`0x6B`) clock to `100 kHz` inside `fic_i2c0_bringup_locked()` (leaving `AXS15231B` Touch and `ES8311` at `400 kHz`), lowered `QMI8658` ODR from `250 Hz` (`0x15`/`0x55`) to `62.5 Hz` (`0x17`/`0x57`), and updated `fic_i2c_recover_port_locked()` to run `i2c_master_bus_reset()` before detaching GPIOs for Tier-1 bit-bang bus clear.
+- **Unified 3-Tier Magnetometer Ellipsoid / Sphere Calibration Solver (`src/math/fic_matrix_math.h`, `extras/unit_tests/test_fic_core.cpp`):**
+  - Lowered Tier-2 4-parameter 3D sphere threshold in `fit_ellipsoid_3d_f32()` from `sz >= 10.0 uT` to `sz >= 4.0 uT` (with `< 250 uT` center bound on `fit_z = true`), enabling accurate 3D hard-iron `Center.Z` solving on `+/-25-30 deg` tilted survey poles while preserving Tier-1 9-parameter 3D ellipsoid fitting (`sz >= 10.0 uT`) for full figure-8 sphere sweeps and Tier-3 2D-XY fallback for flat spins.
+  - Added deterministic pole-tilt 3D sphere (`+/-28 deg` cones, Maine `68 deg` dip) and flat-spin 2D-XY regression tests to `test_fic_core.cpp`.
+
 ## [v1.2.5] - 2026-11-28
 ### Fixed
 - **`fic_ring_logger_init()` `fs::File` Vtable Crash (`src/storage/fic_ring_logger.cpp`):** Replaced `memset(logger, 0, sizeof(*logger))` (which wiped the embedded C++ `fs::File` vtable pointer to `NULL` before `logger->file.print()`, causing an immediate ESP32-S3 crash/reboot on the first `REC ON` press) with field-by-field initialization preserving the valid `File` vtable.
