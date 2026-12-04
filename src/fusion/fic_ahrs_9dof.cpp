@@ -64,9 +64,9 @@ extern "C" void ahrs_9dof_default_config(Ahrs9DofConfig_t *cfg, uint8_t orient_m
     }
     memset(cfg, 0, sizeof(*cfg));
     ahrs_9dof_get_orient_matrix(orient_mode, cfg->orient_matrix);
-    cfg->beta                = 0.05f;
-    cfg->accel_gate_g        = 0.12f;
-    cfg->gyro_gate_dps       = 12.0f;
+    cfg->beta                = 0.15f;
+    cfg->accel_gate_g        = 0.22f;
+    cfg->gyro_gate_dps       = 90.0f;
     cfg->foc_var_thresh      = 0.0015f;
     cfg->mag_ellipsoid_valid = false;
     cfg->mag_soft_iron[0][0] = 1.0f;

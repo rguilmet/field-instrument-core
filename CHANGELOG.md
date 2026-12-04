@@ -1,5 +1,9 @@
 # Changelog
 
+## [v1.2.8] - 2026-12-04
+### Fixed
+- **9-DOF Madgwick Gravity-Gating & Convergence Tuning (`src/fusion/fic_ahrs_9dof.cpp`):** Increased `ahrs_9dof_default_config()` `beta` from `0.05f` to `0.15f` (`3x` faster tilt recovery), `accel_gate_g` from `0.12f` to `0.22f` (absorbs `BMI323` `~1.05g` resting norm plus normal footstep dynamics), and `gyro_gate_dps` from `12.0f` to `90.0f` so normal walking turns and tilts do not disable gravity fusion and cause `P/R` integration drift.
+
 ## [v1.2.7] - 2026-12-04
 ### Fixed & Changed
 - **Uniform `400 kHz` `I2C0` Speed & Single-Transaction `QMI8658` Reads (`src/bus/fic_i2c_bsp.c`, `src/sensors/fic_qmi8658.c`):**
