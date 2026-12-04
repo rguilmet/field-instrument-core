@@ -1,5 +1,11 @@
 # Changelog
 
+## [v1.2.11] - 2026-12-04
+### Fixed
+- **QMI8658C `I2C0` Stall & Shadow-Lock Protocol (`src/sensors/fic_qmi8658.c`):**
+  - Implemented `QMI8658C` Datasheet Section 10.1-10.3 synchronous locking (`CTRL7 = 0x83` `syncSmpl`), issued `CTRL_CMD_AHB_CLOCK_GATING (0x12)` via `CAL1_L = 0x01` and `CTRL9` handshake (`STATUSINT.bit7`) on init/recovery, and lowered accel/gyro ODR to `31.25 Hz` (`0x18`/`0x58`, `29.375 Hz` 6-DOF).
+  - Updated `fic_qmi8658_read()` to poll `STATUSINT (0x2D)`, wait `20 us` (`>= 12 us` `data_read_delay`), and read `0x35..0x40` under the recursive `I2C0` lock so shadow registers remain locked until `GZ_H` finishes (preventing `err=0x103` `SDA=0` stalls and torn accelerometer bursts).
+
 ## [v1.2.10] - 2026-12-04
 ### Fixed
 - **I2C Bus-Reinit Handle Use-After-Free (`src/bus/fic_i2c_*.{h,c}`, `src/display/fic_lvgl_port.c`, `src/power/fic_axp2101.c`, `src/sensors/fic_qmi8658.c`, `src/rtc/fic_pcf85063.cpp`, `src/sensors/fic_mmc5983ma.cpp`):**

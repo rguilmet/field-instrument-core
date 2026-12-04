@@ -3,6 +3,7 @@
 #include <esp_err.h>
 #include "fic_qmi8658.h"
 #include "../bus/fic_i2c_bsp.h"
+#include "esp_rom_sys.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -32,6 +33,40 @@ void fic_qmi8658_set_log_callback(fic_log_cb_t cb)
 void fic_qmi8658_set_debug_logging(bool enable)
 {
     s_imu_debug_log = enable;
+}
+
+static bool qmi8658_send_ctrl9_cmd(uint8_t cmd)
+{
+    if (fic_i2c_write_buff_ptr_port(0U, &fic_imu_dev, 0x0A, &cmd, 1) != 0) {
+        return false;
+    }
+
+    uint8_t status_int = 0;
+    bool cmd_done = false;
+    for (int retry = 0; retry < 50; retry++) {
+        if (fic_i2c_read_buff_ptr_port(0U, &fic_imu_dev, 0x2D, &status_int, 1) == 0 &&
+            status_int != 0xFFU && (status_int & 0x80U) != 0U) {
+            cmd_done = true;
+            break;
+        }
+        vTaskDelay(pdMS_TO_TICKS(1));
+    }
+    if (!cmd_done) {
+        return false;
+    }
+
+    uint8_t ack = 0x00U;
+    if (fic_i2c_write_buff_ptr_port(0U, &fic_imu_dev, 0x0A, &ack, 1) != 0) {
+        return false;
+    }
+    for (int retry = 0; retry < 20; retry++) {
+        if (fic_i2c_read_buff_ptr_port(0U, &fic_imu_dev, 0x2D, &status_int, 1) == 0 &&
+            status_int != 0xFFU && (status_int & 0x80U) == 0U) {
+            return true;
+        }
+        vTaskDelay(pdMS_TO_TICKS(1));
+    }
+    return false;
 }
 
 void fic_qmi8658_init(void)
@@ -69,12 +104,12 @@ void fic_qmi8658_init(void)
     ctrl_buf = 0x40;
     fic_i2c_write_buff_ptr_port(0U, &fic_imu_dev, 0x02, &ctrl_buf, 1);
 
-    // 5. CTRL2 (0x03): Accel Config (4g range = 0x10, 62.5Hz ODR = 0x07 -> 0x17, NO self-test bit 7)
-    ctrl_buf = 0x17;
+    // 5. CTRL2 (0x03): Accel Config (4g range = 0x10, 31.25Hz ODR = 0x08 -> 0x18, NO self-test bit 7)
+    ctrl_buf = 0x18;
     fic_i2c_write_buff_ptr_port(0U, &fic_imu_dev, 0x03, &ctrl_buf, 1);
 
-    // 6. CTRL3 (0x04): Gyro Config (512dps range = 0x50, 62.5Hz ODR = 0x07 -> 0x57, NO self-test bit 7)
-    ctrl_buf = 0x57;
+    // 6. CTRL3 (0x04): Gyro Config (512dps range = 0x50, 31.25Hz / 29.375Hz 6DOF ODR = 0x08 -> 0x58, NO self-test bit 7)
+    ctrl_buf = 0x58;
     fic_i2c_write_buff_ptr_port(0U, &fic_imu_dev, 0x04, &ctrl_buf, 1);
 
     // 7. CTRL5 (0x06): Low-Pass Filter (LPF_MODE_0 = 0x00, enable filters for accel & gyro = 0x11)
@@ -85,19 +120,26 @@ void fic_qmi8658_init(void)
     ctrl_buf = 0x00;
     fic_i2c_write_buff_ptr_port(0U, &fic_imu_dev, 0x07, &ctrl_buf, 1);
 
-    // 9. CTRL8 (0x09): Handshake configuration
+    // 9. CTRL8 (0x09): Handshake configuration (STATUSINT.bit7 CTRL9 handshake)
     ctrl_buf = 0x80;
     fic_i2c_write_buff_ptr_port(0U, &fic_imu_dev, 0x09, &ctrl_buf, 1);
 
-    // 10. CTRL7 (0x08): Enable internal high-speed clock (0x40) + Gyro (0x02) + Accel (0x01) -> 0x43
-    ctrl_buf = 0x43;
+    // 10. CTRL7 (0x08): Enable syncSmpl shadow-lock (0x80) + Gyro (0x02) + Accel (0x01) -> 0x83
+    ctrl_buf = 0x83;
     fic_i2c_write_buff_ptr_port(0U, &fic_imu_dev, 0x08, &ctrl_buf, 1);
-    vTaskDelay(pdMS_TO_TICKS(15));
+
+    // 11. Disable internal AHB clock gating (CAL1_L = 0x01, CTRL9 = 0x12) per Datasheet Section 10.1 for I2C syncSmpl
+    ctrl_buf = 0x01;
+    bool ahb_ok = (fic_i2c_write_buff_ptr_port(0U, &fic_imu_dev, 0x0B, &ctrl_buf, 1) == 0) &&
+                  qmi8658_send_ctrl9_cmd(0x12U);
+    vTaskDelay(pdMS_TO_TICKS(45));
 
     if (err == 0 && who_am_i == 0x05) {
-        imu_log("[IMU] QMI8658 (0x6B) ONLINE -- WHO_AM_I: 0x%02X (4g/512dps @ 62.5Hz)\n", who_am_i);
+        imu_log("[IMU] QMI8658 (0x6B) ONLINE -- WHO_AM_I: 0x%02X (4g/512dps @ 29.4Hz syncSmpl AHB_GATE:%s)\n",
+                who_am_i, ahb_ok ? "OFF" : "WARN");
     } else {
-        imu_log("[IMU] QMI8658 (0x6B) WARN -- WHO_AM_I: 0x%02X (err=%d)\n", who_am_i, (int)err);
+        imu_log("[IMU] QMI8658 (0x6B) WARN -- WHO_AM_I: 0x%02X (err=%d, AHB_GATE:%s)\n",
+                who_am_i, (int)err, ahb_ok ? "OFF" : "WARN");
     }
 }
 
@@ -122,13 +164,43 @@ void fic_qmi8658_read(float *acc, float *gyr, int16_t *temp)
     static float last_acc[3] = {0.0f, 0.0f, 1.0f};
     static float last_gyr[3] = {0.0f, 0.0f, 0.0f};
     static uint8_t fail_count = 0;
+    static uint8_t not_ready_streak = 0;
     static uint32_t last_log_ms = 0;
 
-    // Direct read 12 bytes from QMI8658_AX_L (0x35).
-    // Address auto-increment reads AX_L, AX_H, AY_L, AY_H, AZ_L, AZ_H, GX_L, GX_H, GY_L, GY_H, GZ_L, GZ_H in one I2C transaction.
+    // Datasheet Section 10.2 syncSmpl atomic lock sequence:
+    // Poll STATUSINT (0x2D), wait >= 12 us data_read_delay, then read 12 bytes 0x35..0x40 (GZ_H clears lock).
     uint8_t raw[12] = {0};
-    uint8_t err = fic_i2c_read_buff_ptr_port(0U, &fic_imu_dev, 0x35, raw, 12);
-    if (err == 0 && !imu_raw_is_corrupt(raw)) {
+    uint8_t err = 0;
+    bool have_sample = false;
+    if (fic_i2c_lock_port(0U, 200)) {
+        uint8_t status_int = 0;
+        uint8_t st_err = fic_i2c_read_buff_ptr_port(0U, &fic_imu_dev, 0x2D, &status_int, 1);
+        if (st_err != 0) {
+            err = 1;
+        } else if ((status_int & 0x01U) != 0U) {
+            not_ready_streak = 0;
+            esp_rom_delay_us(20);
+            err = fic_i2c_read_buff_ptr_port(0U, &fic_imu_dev, 0x35, raw, 12);
+            if (err == 0) {
+                have_sample = true;
+            } else {
+                uint8_t clear_byte = 0;
+                (void)fic_i2c_read_buff_ptr_port(0U, &fic_imu_dev, 0x40, &clear_byte, 1);
+            }
+        } else {
+            not_ready_streak++;
+            if (not_ready_streak >= 10U) {
+                uint8_t clear_byte = 0;
+                (void)fic_i2c_read_buff_ptr_port(0U, &fic_imu_dev, 0x40, &clear_byte, 1);
+                not_ready_streak = 0;
+            }
+        }
+        fic_i2c_unlock_port(0U);
+    } else {
+        err = 1;
+    }
+
+    if (have_sample && err == 0 && !imu_raw_is_corrupt(raw)) {
         int16_t ax = (int16_t)(((uint16_t)raw[1] << 8) | raw[0]);
         int16_t ay = (int16_t)(((uint16_t)raw[3] << 8) | raw[2]);
         int16_t az = (int16_t)(((uint16_t)raw[5] << 8) | raw[4]);
@@ -150,7 +222,7 @@ void fic_qmi8658_read(float *acc, float *gyr, int16_t *temp)
         } else {
             fail_count++;
         }
-    } else {
+    } else if (err != 0 || have_sample) {
         fail_count++;
     }
 
