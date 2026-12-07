@@ -1,5 +1,10 @@
 # Changelog
 
+## [v1.2.13] - 2026-12-07
+### Fixed
+- **Waveshare `ESP32-S3-Touch-LCD-2.8B` RGB Timing Defaults (`src/boards/waveshare_s3_28b.h`):**
+  - Updated `FIC_WS28B_RGB_*` default timings to Waveshare's Arduino-verified blanking porches (`HPW=10, HBP=70, HFP=60, VPW=10, VBP=20, VFP=20`) paired with `15 MHz` (`PLL240M / 16`, `35.1 Hz`) for zero-underrun bounce-buffer GDMA margin on prebuilt Arduino-ESP32 `3.3.x` builds without `SPIRAM_FETCH_INSTRUCTIONS`.
+
 ## [v1.2.12] - 2026-12-06
 ### Added
 - **Waveshare `ESP32-S3-Touch-LCD-2.8B` Board Profile (`src/boards/waveshare_s3_28b.h`):**
