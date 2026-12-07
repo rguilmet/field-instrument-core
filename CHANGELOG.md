@@ -1,5 +1,12 @@
 # Changelog
 
+## [v1.2.14] - 2026-12-07
+### Fixed
+- **TWDT Yield During `FFat` BMP Screenshot Writes (`src/display/fic_screenshot.cpp`):**
+  - Added a `1 ms` `vTaskDelay(pdMS_TO_TICKS(1))` yield after every chunk write inside `fic_screenshot_save_bmp()`, preventing IDLE-task starvation and TWDT resets during multi-second `921,654 B` internal SPI Flash (`FFat`) writes.
+- **Waveshare `ESP32-S3-Touch-LCD-2.8B` `12 MHz` RGB Timing Defaults (`src/boards/waveshare_s3_28b.h`):**
+  - Updated `FIC_WS28B_RGB_*` defaults to `HPW=10, HBP=40, HFP=40, VPW=6, VBP=18, VFP=16` at `12.0 MHz` (`PLL240M / 20`, `31.0 Hz`, `24.0 MB/s` peak) for zero-wrap PSRAM/GDMA margin.
+
 ## [v1.2.13] - 2026-12-07
 ### Fixed
 - **Waveshare `ESP32-S3-Touch-LCD-2.8B` RGB Timing Defaults (`src/boards/waveshare_s3_28b.h`):**

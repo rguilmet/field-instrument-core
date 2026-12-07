@@ -257,6 +257,10 @@ extern "C" bool fic_screenshot_save_bmp(const FicScreenshotCfg_t *cfg, char *out
             saved_errno = errno;
             write_ok = false;
         }
+        // Yield 1 ms after every chunk so IDLE tasks and TWDT stay fed during multi-second FFat writes
+        if (write_ok) {
+            vTaskDelay(pdMS_TO_TICKS(1));
+        }
     }
 
     if (write_ok) {

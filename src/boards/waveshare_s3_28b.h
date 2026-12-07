@@ -77,16 +77,16 @@ extern "C" {
 #define FIC_WS28B_RGB_DATA14     18
 #define FIC_WS28B_RGB_DATA15     17
 
-// RGB timing defaults (Waveshare 2.8B ST7701S panel -- Arduino-ESP32 zero-underrun porches, PLL240M/16 = 15 MHz @ 35.1 Hz)
+// RGB timing defaults (Waveshare 2.8B ST7701S panel -- Arduino-ESP32 zero-wrap porches, PLL240M/20 = 12 MHz @ 31.0 Hz)
 #define FIC_WS28B_LCD_H_RES      480U
 #define FIC_WS28B_LCD_V_RES      640U
 #define FIC_WS28B_RGB_HPW        10U
-#define FIC_WS28B_RGB_HBP        70U
-#define FIC_WS28B_RGB_HFP        60U
-#define FIC_WS28B_RGB_VPW        10U
-#define FIC_WS28B_RGB_VBP        20U
-#define FIC_WS28B_RGB_VFP        20U
-#define FIC_WS28B_RGB_PCLK_HZ    (15U * 1000U * 1000U)
+#define FIC_WS28B_RGB_HBP        40U
+#define FIC_WS28B_RGB_HFP        40U
+#define FIC_WS28B_RGB_VPW        6U
+#define FIC_WS28B_RGB_VBP        18U
+#define FIC_WS28B_RGB_VFP        16U
+#define FIC_WS28B_RGB_PCLK_HZ    (12U * 1000U * 1000U)
 
 /**
  * @brief Hardware board preset for Waveshare ESP32-S3-Touch-LCD-2.8B.
