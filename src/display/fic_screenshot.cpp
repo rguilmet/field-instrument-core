@@ -85,17 +85,25 @@ extern "C" bool fic_screenshot_save_bmp(const FicScreenshotCfg_t *cfg, char *out
         return false;
     }
 
-    if (!fic_lvgl_capture_framebuffer(fb_copy, (size_t)fb_bytes)) {
+    bool captured = (cfg->capture_cb != nullptr)
+        ? cfg->capture_cb(fb_copy, (size_t)fb_bytes)
+        : fic_lvgl_capture_framebuffer(fb_copy, (size_t)fb_bytes);
+    if (!captured) {
         scr_log(log_cb, "[SCREENSHOT ERR] Framebuffer capture timed out waiting for LVGL render cycle\n");
         heap_caps_free(fb_copy);
         return false;
     }
 
     // Use small internal DMA-capable bounce buffer (0 B static DRAM0) so SDMMC/FFat VFS
-    // writes never DMA directly from Octal PSRAM.
-    uint32_t chunk_rows = 2U;
+    // writes never DMA directly from Octal PSRAM. 8 rows (~11.5 KB) cuts FFat erases ~4x.
+    uint32_t chunk_rows = 8U;
     uint8_t *chunk_buf = (uint8_t *)heap_caps_malloc((size_t)row_size * chunk_rows,
                                                      MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
+    if (!chunk_buf) {
+        chunk_rows = 2U;
+        chunk_buf = (uint8_t *)heap_caps_malloc((size_t)row_size * chunk_rows,
+                                                MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
+    }
     if (!chunk_buf) {
         chunk_rows = 1U;
         chunk_buf = (uint8_t *)heap_caps_malloc((size_t)row_size,
@@ -212,6 +220,7 @@ extern "C" bool fic_screenshot_save_bmp(const FicScreenshotCfg_t *cfg, char *out
     }
 
     const uint8_t *p565 = fb_copy;
+    const bool le_rgb565 = cfg->rgb565_little_endian;
     for (uint32_t y_base = 0; write_ok && y_base < h; y_base += chunk_rows) {
         uint32_t rows_in_chunk = h - y_base;
         if (rows_in_chunk > chunk_rows) {
@@ -222,8 +231,10 @@ extern "C" bool fic_screenshot_save_bmp(const FicScreenshotCfg_t *cfg, char *out
         for (uint32_t r_idx = 0; r_idx < rows_in_chunk; r_idx++) {
             uint32_t row_start = pos;
             for (uint32_t x = 0; x < w; x++) {
-                // fic_lvgl_flush_cb() byte-swaps RGB565 in place before DMA (BE bytes)
-                uint16_t color = ((uint16_t)p565[0] << 8) | (uint16_t)p565[1];
+                // QSPI panels byte-swap RGB565 in place before DMA (BE); RGB panels store native LE
+                uint16_t color = le_rgb565
+                    ? (uint16_t)(((uint16_t)p565[1] << 8) | (uint16_t)p565[0])
+                    : (uint16_t)(((uint16_t)p565[0] << 8) | (uint16_t)p565[1]);
                 p565 += 2;
 
                 uint8_t r = (uint8_t)((color >> 11) & 0x1F);

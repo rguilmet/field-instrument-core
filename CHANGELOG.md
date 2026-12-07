@@ -1,5 +1,13 @@
 # Changelog
 
+## [v1.2.12] - 2026-12-06
+### Added
+- **Waveshare `ESP32-S3-Touch-LCD-2.8B` Board Profile (`src/boards/waveshare_s3_28b.h`):**
+  - Added `fic_board_waveshare_s3_28b()` preset and `FIC_WS28B_*` pin/timing constants verified against the official Waveshare Altium schematic and ESP-IDF `54.6 Hz @ 20 MHz` tight RGB porches (`I2C0` `SCL=7 / SDA=15 @ 400 kHz`, `TCA9554` `0x20` with `IMU_INT1`/`IMU_INT2`/`RTC_INT` bits `4..6` properly configured as inputs, shared `GPIO 1/2` `ST7701S` SPI init / 1-bit `SD_MMC`, `GT911` `0x5D` + `TP_INT=16`, `QMI8658C` `0x6B`, `PCF85063` `0x51`, `BAT_ADC=4` 3:1 divider, active buzzer `EXIO8`).
+- **RGB Panel Screenshot Hook (`src/display/fic_screenshot.{h,cpp}`):**
+  - Added optional backward-compatible `capture_cb` and `rgb565_little_endian` trailing fields to `FicScreenshotCfg_t` (defaulting to `NULL` / `false` for existing QSPI byte-swapped consumers `RTK_Rover` and `Magnetic_Field_Scanner`) and 8-row DMA chunking (`~11.5 KB` transient, falling back to `2`/`1` rows) so native little-endian 16-bit RGB panels reuse the hardened BMP writer directly.
+- **CI Compile Matrix (`extras/ci_compile_all.ps1`):** Added `-Target Dpm` (`Differential_Pressure_Meter`).
+
 ## [v1.2.11] - 2026-12-04
 ### Fixed
 - **QMI8658C `I2C0` Stall & Shadow-Lock Protocol (`src/sensors/fic_qmi8658.c`):**

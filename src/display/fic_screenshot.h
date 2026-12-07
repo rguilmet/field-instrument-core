@@ -13,6 +13,7 @@
 
 typedef void (*fic_screenshot_timestamp_cb_t)(char *buf, size_t max_len);
 typedef uint64_t (*fic_screenshot_free_kb_cb_t)(fs::FS *fs);
+typedef bool (*fic_screenshot_capture_cb_t)(uint8_t *dst_rgb565, size_t dst_bytes);
 
 typedef struct {
     fs::FS                        *primary_fs;
@@ -26,6 +27,8 @@ typedef struct {
     fic_screenshot_timestamp_cb_t  timestamp_cb;
     fic_screenshot_free_kb_cb_t    free_kb_cb;
     fic_log_cb_t                   log_cb;
+    fic_screenshot_capture_cb_t    capture_cb;           // NULL -> fic_lvgl_capture_framebuffer()
+    bool                           rgb565_little_endian; // false -> BE (QSPI), true -> LE (RGB)
 } FicScreenshotCfg_t;
 
 extern "C" {

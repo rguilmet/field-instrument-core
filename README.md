@@ -2,8 +2,8 @@
 
 Shared ESP32-S3 BSP, resilient dual-bus I2C recovery, display, audio, storage, web portal, sensor drivers, and 9-DOF AHRS math core for Waveshare ESP32-S3 field instruments.
 
-## Included Modules (v1.2.11)
-- `boards/`: Declarative board pin/bus descriptors (`FicBoardProfile_t`) with presets for Waveshare ESP32-S3-Touch-LCD-3.5B (`waveshare_s3_35b.h`) and Waveshare ESP32-S3-Touch-LCD-3.49 v3 (`waveshare_s3_349_v3.h`).
+## Included Modules (v1.2.12)
+- `boards/`: Declarative board pin/bus descriptors (`FicBoardProfile_t`) with presets for Waveshare ESP32-S3-Touch-LCD-3.5B (`waveshare_s3_35b.h`), Waveshare ESP32-S3-Touch-LCD-3.49 v3 (`waveshare_s3_349_v3.h`), and Waveshare ESP32-S3-Touch-LCD-2.8B (`waveshare_s3_28b.h`).
 - `bus/`: Parameterized ESP-IDF `i2c_master` BSP (`fic_i2c_bsp.h`) with FreeRTOS recursive locks, 18-clock open-drain GPIO bus clear, `0x61`/`0x71` sentinel detection, two-tier runtime bus recovery, and bus lifecycle hooks across `I2C_NUM_0` and `I2C_NUM_1`.
 - `io/`: `esp_io_expander` + `esp_io_expander_tca9554` wired to `fic_i2c_bsp` bus locks and reattach hooks.
 - `display/`:
@@ -43,7 +43,7 @@ All consumer instruments built on `Field_Instrument_Core` share a single ESP32-S
 ## Verification & Extras
 - `extras/tools/`: Reusable hardware bring-up and characterization utilities ([`e220/`](extras/tools/e220) setup, channel scanner, link tester, multi-rate bench suite; [`um98x/`](extras/tools/um98x) Unicore receiver provisioning).
 - `extras/unit_tests/`: Host C++17 unit tests & ESP32-S3 syntax gate (`python extras/unit_tests/run_tests.py`).
-- `extras/ci_compile_all.ps1`: Dual-compile CI script (`-Target All|Core|Rover|Mfs`) enforcing `0` warnings and static `DRAM0 <= 25%`.
+- `extras/ci_compile_all.ps1`: Multi-instrument CI script (`-Target All|Core|Rover|Mfs|Dpm`) enforcing `0` warnings and static `DRAM0 <= 25%`.
 - `scripts/check_secrets.py`: Pre-push secrets & privacy scanner.
 
 ## Dependencies

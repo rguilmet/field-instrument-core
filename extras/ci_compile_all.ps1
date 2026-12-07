@@ -1,5 +1,5 @@
 param(
-    [ValidateSet("All", "Core", "Rover", "Mfs")]
+    [ValidateSet("All", "Core", "Rover", "Mfs", "Dpm")]
     [string]$Target = "All",
     [string]$ArduinoCli = ""
 )
@@ -9,6 +9,7 @@ $CoreRoot = Split-Path -Parent $PSScriptRoot
 $ArduinoRoot = Split-Path -Parent (Split-Path -Parent $CoreRoot)
 $RoverDir = Join-Path $ArduinoRoot "RTK_Rover"
 $MfsDir = Join-Path $ArduinoRoot "Magnetic_Field_Scanner"
+$DpmDir = Join-Path $ArduinoRoot "Differential_Pressure_Meter"
 
 if ([string]::IsNullOrWhiteSpace($ArduinoCli)) {
     $cmd = Get-Command "arduino-cli.exe" -ErrorAction SilentlyContinue
@@ -73,6 +74,9 @@ try {
     }
     if ($Target -eq "All" -or $Target -eq "Mfs") {
         Invoke-SketchCompile -Label "Magnetic_Field_Scanner" -SketchPath $MfsDir
+    }
+    if ($Target -eq "All" -or $Target -eq "Dpm") {
+        Invoke-SketchCompile -Label "Differential_Pressure_Meter" -SketchPath $DpmDir
     }
 } finally {
     Pop-Location
