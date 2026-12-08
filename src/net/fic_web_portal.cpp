@@ -31,7 +31,7 @@ static fic_web_ble_resume_cb_t    s_ble_resume_cb    = nullptr;
 
 static void web_log(const char *fmt, ...)
 {
-    char buf[256];
+    char buf[224];
     va_list args;
     va_start(args, fmt);
     vsnprintf(buf, sizeof(buf), fmt, args);
@@ -323,12 +323,18 @@ static void handleUpload(void)
     }
 }
 
+static bool s_routes_registered = false;
+
 static void setup_web_routes(void)
 {
     if (!s_server) {
         const uint16_t port = s_cfg.http_port ? s_cfg.http_port : 80U;
         s_server = new WebServer(port);
     }
+    if (s_routes_registered) {
+        return;
+    }
+    s_routes_registered = true;
     s_server->on("/", handleRoot);
     s_server->on("/set_time", handleSetTime);
     s_server->on("/download", handleDownload);

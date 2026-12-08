@@ -342,6 +342,12 @@ void test_diag_format_agg_and_uisim(void)
     assert(n2 > 0U);
     assert(std::strcmp(line, "L1|42|2026-12-08T13:20:02.012Z|-300|RTK|0.9.0|LIFE|INFO|GNSS|ev=BOOT;boot_n=5\n") == 0);
 
+    size_t n3 = fic_log_format_l1(line, sizeof(line), &m2,
+                                  "pass=abc|def;token=xyz\n;hotkey=F1;msg=a\tb");
+    assert(n3 > 0U);
+    assert(std::strcmp(line,
+        "L1|42|2026-12-08T13:20:02.012Z|-300|RTK|0.9.0|LIFE|INFO|GNSS|pass=***;token=***;hotkey=F1;msg=a b\n") == 0);
+
     // 4. UI Sim action + virtual tap + interpolated swipe
     static const FicUiActionDef_t kActs[] = {
         { "ZERO", "Zero sensor", sim_test_handler }

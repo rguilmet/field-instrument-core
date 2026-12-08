@@ -1,5 +1,13 @@
 # Changelog
 
+## [v1.3.1] - 2026-12-08
+### Fixed
+- **Zero-Stack PSRAM Scratch Logging & Event-Task Stack Safety (`src/diag/fic_log_format.cpp`, `src/diag/fic_log_ctrl.{h,cpp}`):**
+  - Replaced the stacked local `char` buffers across `fic_log_ctrl_emit()`, `fic_log_ctrl_write_raw_line()`, `emit_formatted()`, `esp_log_vprintf_hook()`, and `fic_log_format_l1()` (~2.4 KB of stack per call) with a single PSRAM-allocated `FicLogScratch_t` workspace (`0 B` `DRAM0`, `0 B` caller stack) serialized under `g_fic_log_shared.log_mux` plus a recursive reentrancy guard, along with a single-pass sanitize-and-redact payload writer inside `fic_log_format_l1()`.
+  - Added `fic_log_ctrl_vwrite_raw(const char *fmt, va_list args)` and `FIC_LOG_NOINLINE` pre-init/reentrant console fallback helpers so Wi-Fi event callbacks running on ESP-IDF's compact `arduino_events` (`4,096 B`) task stack never trigger a stack canary panic.
+- **Web Portal Duplicate-Route Guard (`src/net/fic_web_portal.cpp`):**
+  - Guarded `setup_web_routes()` with `static bool s_routes_registered` so repeated portal Start/Stop cycles reuse the existing `WebServer` handler table without appending duplicate handlers in `DRAM0`, and trimmed `web_log()` stack usage to `224 B`.
+
 ## [v1.3.0] - 2026-12-08
 ### Added
 - **Generalized Observability, Logging & Remote-Control Platform (`src/diag/`, `src/net/fic_web_portal_diag.cpp`):**

@@ -3,6 +3,7 @@
 
 #include "fic_log_format.h"
 
+#include <stdarg.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -77,6 +78,7 @@ int fic_log_ctrl_emit_rl(uint32_t min_interval_ms,
                          FicLogCat_t cat,
                          const char *fmt, ...);
 int fic_log_ctrl_write_raw_line(const char *raw_line);
+int fic_log_ctrl_vwrite_raw(const char *fmt, va_list args);
 
 void fic_log_ctrl_set_filter(bool set_serial, FicLogLevel_t lvl, uint16_t mask, uint32_t ttl_s);
 void fic_log_ctrl_tick(void);

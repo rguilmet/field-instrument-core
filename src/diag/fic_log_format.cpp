@@ -143,6 +143,63 @@ extern "C" bool fic_log_parse_cat(const char *s, uint16_t *bit_out)
     return false;
 }
 
+static inline char sanitize_ascii_char(unsigned char c, bool replace_semicolon)
+{
+    if (c == '|') {
+        return '/';
+    }
+    if (replace_semicolon && c == ';') {
+        return ',';
+    }
+    if (c == '\r' || c == '\n' || c == '\t') {
+        return ' ';
+    }
+    if (c >= 32U && c <= 126U) {
+        return (char)c;
+    }
+    return '?';
+}
+
+static size_t append_sanitized_redacted_payload(const char *in, char *dst, size_t max_chars)
+{
+    if (!dst || max_chars == 0U || !in || in[0] == '\0') {
+        return 0U;
+    }
+
+    size_t w = 0U;
+    const char *p = in;
+    while (*p != '\0' && w < max_chars) {
+        const char *semi = strchr(p, ';');
+        const size_t seg_len = semi ? (size_t)(semi - p) : strlen(p);
+        const char *eq = (const char *)memchr(p, '=', seg_len);
+
+        if (w > 0U && w < max_chars) {
+            dst[w++] = ';';
+        }
+
+        if (eq != NULL && key_is_sensitive(p, (size_t)(eq - p))) {
+            const size_t klen = (size_t)(eq - p) + 1U;
+            for (size_t i = 0U; i < klen && w < max_chars; i++) {
+                dst[w++] = sanitize_ascii_char((unsigned char)p[i], false);
+            }
+            const char *stars = "***";
+            for (size_t s = 0U; stars[s] != '\0' && w < max_chars; s++) {
+                dst[w++] = stars[s];
+            }
+        } else {
+            for (size_t i = 0U; i < seg_len && w < max_chars; i++) {
+                dst[w++] = sanitize_ascii_char((unsigned char)p[i], false);
+            }
+        }
+
+        if (!semi) {
+            break;
+        }
+        p = semi + 1;
+    }
+    return w;
+}
+
 extern "C" size_t fic_log_sanitize_str(const char *in, char *out, size_t out_sz, bool replace_semicolon)
 {
     if (!out || out_sz == 0U) {
@@ -155,18 +212,7 @@ extern "C" size_t fic_log_sanitize_str(const char *in, char *out, size_t out_sz,
 
     size_t w = 0U;
     for (size_t i = 0U; in[i] != '\0' && (w + 1U) < out_sz; i++) {
-        unsigned char c = (unsigned char)in[i];
-        char dst = '?';
-        if (c == '|') {
-            dst = '/';
-        } else if (replace_semicolon && c == ';') {
-            dst = ',';
-        } else if (c == '\r' || c == '\n' || c == '\t') {
-            dst = ' ';
-        } else if (c >= 32U && c <= 126U) {
-            dst = (char)c;
-        }
-        out[w++] = dst;
+        out[w++] = sanitize_ascii_char((unsigned char)in[i], replace_semicolon);
     }
     out[w] = '\0';
     return w;
@@ -227,8 +273,6 @@ extern "C" size_t fic_log_format_l1(char *out, size_t out_sz, const FicLogRecord
     char app_clean[16];
     char fw_clean[24];
     char cat_clean[16];
-    char pay_sanitized[384];
-    char pay_redacted[384];
 
     fic_log_sanitize_str(meta->ts_utc ? meta->ts_utc : "BOOT+00000.000s", ts_clean, sizeof(ts_clean), true);
     fic_log_sanitize_str(meta->app ? meta->app : "FIC", app_clean, sizeof(app_clean), true);
@@ -239,10 +283,6 @@ extern "C" size_t fic_log_format_l1(char *out, size_t out_sz, const FicLogRecord
                               : fic_log_cat_str(meta->cat);
     fic_log_sanitize_str(cat_raw, cat_clean, sizeof(cat_clean), true);
 
-    // Preserve ';' at the k=v delimiter tier while scrubbing '|' / CR / LF / non-ASCII
-    fic_log_sanitize_str(payload ? payload : "", pay_sanitized, sizeof(pay_sanitized), false);
-    fic_log_redact_kv_payload(pay_sanitized, pay_redacted, sizeof(pay_redacted));
-
     char off_str[12];
     if (meta->utc_off_valid) {
         snprintf(off_str, sizeof(off_str), "%d", (int)meta->utc_off_min);
@@ -250,25 +290,31 @@ extern "C" size_t fic_log_format_l1(char *out, size_t out_sz, const FicLogRecord
         snprintf(off_str, sizeof(off_str), "UNK");
     }
 
-    int n = snprintf(out, out_sz, "%s|%lu|%s|%s|%s|%s|%s|%s|%s|%s\n",
-                     FIC_LOG_SCHEMA_VER_STR,
-                     (unsigned long)meta->seq,
-                     ts_clean,
-                     off_str,
-                     app_clean,
-                     fw_clean,
-                     fic_log_rec_type_str(meta->rec_type),
-                     fic_log_level_str(meta->level),
-                     cat_clean,
-                     pay_redacted);
-    if (n < 0) {
+    int hdr_len = snprintf(out, out_sz, "%s|%lu|%s|%s|%s|%s|%s|%s|%s|",
+                           FIC_LOG_SCHEMA_VER_STR,
+                           (unsigned long)meta->seq,
+                           ts_clean,
+                           off_str,
+                           app_clean,
+                           fw_clean,
+                           fic_log_rec_type_str(meta->rec_type),
+                           fic_log_level_str(meta->level),
+                           cat_clean);
+    if (hdr_len < 0) {
         out[0] = '\0';
         return 0U;
     }
-    if ((size_t)n >= out_sz) {
+    size_t pos = (size_t)hdr_len;
+    if (pos + 2U >= out_sz) {
         out[out_sz - 2U] = '\n';
         out[out_sz - 1U] = '\0';
         return out_sz - 1U;
     }
-    return (size_t)n;
+
+    // Stream payload directly into out while preserving ';' and redacting sensitive k=v values
+    const size_t avail_pay = out_sz - pos - 2U;
+    pos += append_sanitized_redacted_payload(payload ? payload : "", out + pos, avail_pay);
+    out[pos++] = '\n';
+    out[pos] = '\0';
+    return pos;
 }
