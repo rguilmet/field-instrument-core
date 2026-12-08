@@ -13,6 +13,7 @@
 #include <time.h>
 
 static FicWebPortalCfg_t s_cfg                      = {0};
+void fic_web_portal_diag_register(WebServer *server, const FicWebPortalCfg_t *cfg);
 static volatile bool     s_wifi_active              = false;
 static volatile bool     s_wifi_starting            = false;
 static volatile bool     s_wifi_abort_requested     = false;
@@ -346,6 +347,7 @@ static void setup_web_routes(void)
             s_server->send(303);
         }
     }, handleUpload);
+    fic_web_portal_diag_register(s_server, &s_cfg);
 }
 
 extern "C" void fic_web_portal_register_ble_hooks(fic_web_ble_is_active_cb_t is_active_cb,
@@ -393,6 +395,13 @@ extern "C" bool fic_web_portal_is_starting(void)
 extern "C" bool fic_web_portal_is_busy(void)
 {
     return (s_wifi_active || s_wifi_starting || s_wifi_stop_pending || s_wifi_task_running);
+}
+
+extern "C" bool fic_web_portal_is_remote_cmd_armed(void)
+{
+    return s_wifi_active &&
+           (s_cfg.is_remote_cmd_enabled_cb != nullptr) &&
+           s_cfg.is_remote_cmd_enabled_cb();
 }
 
 extern "C" const char *fic_web_portal_get_ip(void)

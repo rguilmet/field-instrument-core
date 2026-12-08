@@ -16,6 +16,7 @@
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_panel_io.h"
 #include "../bus/fic_i2c_bsp.h"
+#include "../diag/fic_ui_sim.h"
 
 static const char *TAG = "fic_lvgl_port";
 static SemaphoreHandle_t lvgl_mux = NULL;
@@ -171,6 +172,25 @@ static void TouchInputReadCallback(lv_indev_t *indev, lv_indev_data_t *indevData
     static uint8_t  err_streak = 0;
     static uint32_t backoff_until_ms = 0;
 
+    uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000ULL);
+    int16_t sim_x = 0;
+    int16_t sim_y = 0;
+    bool sim_pressed = false;
+    if (fic_ui_sim_poll_touch(now_ms, &sim_x, &sim_y, &sim_pressed)) {
+        if (sim_x < 0) sim_x = 0;
+        if (sim_y < 0) sim_y = 0;
+        if (sim_x >= (int16_t)s_disp_cfg.h_res) sim_x = (int16_t)(s_disp_cfg.h_res - 1U);
+        if (sim_y >= (int16_t)s_disp_cfg.v_res) sim_y = (int16_t)(s_disp_cfg.v_res - 1U);
+        last_x = sim_x;
+        last_y = sim_y;
+        indevData->point.x = sim_x;
+        indevData->point.y = sim_y;
+        indevData->state   = sim_pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+        s_last_user_activity_ms = now_ms;
+        prev_state = indevData->state;
+        return;
+    }
+
     const i2c_master_dev_handle_t *touch_dev_ptr =
         (s_disp_cfg.touch_dev_handle != NULL) ? &s_disp_cfg.touch_dev_handle : &fic_touch_dev;
     if (*touch_dev_ptr == NULL) {
@@ -180,7 +200,6 @@ static void TouchInputReadCallback(lv_indev_t *indev, lv_indev_data_t *indevData
         return;
     }
 
-    uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000ULL);
     if (err_streak >= 5 && (int32_t)(now_ms - backoff_until_ms) < 0) {
         indevData->point.x = last_x;
         indevData->point.y = last_y;

@@ -56,6 +56,7 @@ extern "C" {
 #define FICP_FEAT_STREAM_TX            (1UL << 4)
 #define FICP_FEAT_RTC_SYNC             (1UL << 5)
 #define FICP_FEAT_SCREENSHOT           (1UL << 6)
+#define FICP_FEAT_DIAG_REMOTE          (1UL << 7) // Reserved for FICP v1.1 remote diag commands
 
 // Canonical FIC GATT UUID Strings
 #define FICP_UUID_SVC_STR              "5f494350-0001-4b10-a8e1-464943500001"
@@ -86,6 +87,9 @@ typedef enum {
     FICP_MSG_FILE_OPEN_REQ       = 0x32,
     FICP_MSG_FILE_CHUNK          = 0x33,
     FICP_MSG_FILE_CLOSE_REQ      = 0x34,
+    // Reserved for future FICP v1.1 remote diagnostic commands (runtime deferred)
+    FICP_MSG_DIAG_CMD_REQ        = 0x40,
+    FICP_MSG_DIAG_CMD_RSP        = 0x41,
     FICP_MSG_EXT_BASE            = 0x80
 } FicpMsgId_t;
 

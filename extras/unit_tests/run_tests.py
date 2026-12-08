@@ -10,7 +10,7 @@ import tempfile
 import unittest
 
 __filename__ = os.path.basename(__file__)
-__version__ = "v1.1.0"
+__version__ = "v1.2.0"
 
 UNIT_DIR = pathlib.Path(__file__).resolve().parent
 CORE_ROOT = UNIT_DIR.parent.parent
@@ -42,6 +42,8 @@ def run_syntax_checks(xtensa_gpp):
         UNIT_DIR / "test_fic_core.cpp",
         SRC_DIR / "fusion" / "fic_ahrs_9dof.cpp",
         SRC_DIR / "ble" / "fic_ble_protocol.cpp",
+        SRC_DIR / "diag" / "fic_log_format.cpp",
+        SRC_DIR / "diag" / "fic_ui_sim.cpp",
     ]
     for tgt in targets:
         cmd = [
@@ -70,6 +72,8 @@ def run_native_cpp_tests(comp_name, comp_path):
             str(UNIT_DIR / "test_fic_core.cpp"),
             str(SRC_DIR / "fusion" / "fic_ahrs_9dof.cpp"),
             str(SRC_DIR / "ble" / "fic_ble_protocol.cpp"),
+            str(SRC_DIR / "diag" / "fic_log_format.cpp"),
+            str(SRC_DIR / "diag" / "fic_ui_sim.cpp"),
         ]
         if comp_name == "cl":
             cmd = [comp_path, "/std:c++17", "/W4", "/WX", f"/I{SRC_DIR}", *srcs, f"/Fe:{exe_path}"]

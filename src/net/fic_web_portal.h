@@ -18,6 +18,9 @@ typedef void (*fic_web_status_cb_t)(const char *status_text);
 typedef void (*fic_web_set_time_cb_t)(uint16_t year, uint8_t month, uint8_t day,
                                       uint8_t hour, uint8_t minute, uint8_t second);
 typedef void (*fic_web_file_uploaded_cb_t)(const char *filename, const char *fs_key);
+typedef bool (*fic_web_remote_enabled_cb_t)(void);
+typedef bool (*fic_web_remote_token_cb_t)(char *token_out, size_t token_sz);
+typedef void (*fic_web_remote_rx_cb_t)(void);
 
 typedef struct {
     const char                *portal_title;
@@ -41,6 +44,9 @@ typedef struct {
     fic_log_cb_t               log_cb;
     fic_web_ap_creds_cb_t      get_ap_creds_cb;
     fic_web_write_lock_cb_t    is_write_locked_cb;
+    fic_web_remote_enabled_cb_t is_remote_cmd_enabled_cb;
+    fic_web_remote_token_cb_t  get_remote_cmd_token_cb;
+    fic_web_remote_rx_cb_t     on_remote_cmd_rx_cb;
 } FicWebPortalCfg_t;
 
 extern "C" {
@@ -68,6 +74,7 @@ bool fic_web_portal_is_active(void);
 bool fic_web_portal_is_softap(void);
 bool fic_web_portal_is_starting(void);
 bool fic_web_portal_is_busy(void);
+bool fic_web_portal_is_remote_cmd_armed(void);
 const char *fic_web_portal_get_ip(void);
 
 #ifdef __cplusplus

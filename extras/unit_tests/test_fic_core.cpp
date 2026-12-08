@@ -8,6 +8,9 @@
 #include "fusion/fic_ahrs_9dof.h"
 #include "storage/fic_ring_buf.h"
 #include "ble/fic_ble_protocol.h"
+#include "diag/fic_stat_agg.h"
+#include "diag/fic_log_format.h"
+#include "diag/fic_ui_sim.h"
 
 namespace {
 
@@ -285,6 +288,81 @@ void test_ficp_session_and_watchdog(void)
     assert(cal.year == 2025U && cal.month == 11U && cal.day == 25U);
 }
 
+bool sim_test_handler(const char *arg, char *resp, size_t resp_sz)
+{
+    std::snprintf(resp, resp_sz, "act=%s", arg ? arg : "");
+    return true;
+}
+
+void test_diag_format_agg_and_uisim(void)
+{
+    // 1. Welford FicStatAgg_t check: [10, 20, 30] -> mean=20, min=10, max=30, stddev=10
+    FicStatAgg_t agg = {};
+    fic_stat_agg_reset(&agg);
+    fic_stat_agg_push(&agg, 10.0f);
+    fic_stat_agg_push(&agg, 20.0f);
+    fic_stat_agg_push(&agg, 30.0f);
+    assert(agg.count == 3U);
+    assert(std::fabs(agg.min_val - 10.0f) < 1e-5f);
+    assert(std::fabs(agg.max_val - 30.0f) < 1e-5f);
+    assert(std::fabs(fic_stat_agg_mean(&agg) - 20.0f) < 1e-5f);
+    assert(std::fabs(fic_stat_agg_stddev(&agg) - 10.0f) < 1e-4f);
+
+    // 2. FICLOG L1 early-boot UNK formatting + sanitization + redaction
+    char line[512] = {};
+    FicLogRecordMeta_t m1 = {};
+    m1.seq = 1U;
+    m1.ts_utc = "BOOT+00001.250s";
+    m1.utc_off_valid = false;
+    m1.app = "DPM";
+    m1.fw = "0.2.0";
+    m1.rec_type = FIC_REC_CMD;
+    m1.level = FIC_LVL_INFO;
+    m1.cat = FIC_CAT_CMD;
+    size_t n1 = fic_log_format_l1(line, sizeof(line), &m1,
+                                  "src=HTTP|x;wifi_password=secret123;remote_cmd_token=abc;hotkey=1");
+    assert(n1 > 0U);
+    assert(std::strcmp(
+        line,
+        "L1|1|BOOT+00001.250s|UNK|DPM|0.2.0|CMD|INFO|CMD|src=HTTP/x;wifi_password=***;remote_cmd_token=***;hotkey=1\n") == 0);
+
+    // 3. FICLOG L1 UTC timestamp + signed utcOff
+    FicLogRecordMeta_t m2 = {};
+    m2.seq = 42U;
+    m2.ts_utc = "2026-12-08T13:20:02.012Z";
+    m2.utc_off_valid = true;
+    m2.utc_off_min = -300;
+    m2.app = "RTK";
+    m2.fw = "0.9.0";
+    m2.rec_type = FIC_REC_LIFE;
+    m2.level = FIC_LVL_INFO;
+    m2.cat = FIC_CAT_APP0;
+    m2.cat_override = "GNSS";
+    size_t n2 = fic_log_format_l1(line, sizeof(line), &m2, "ev=BOOT;boot_n=5");
+    assert(n2 > 0U);
+    assert(std::strcmp(line, "L1|42|2026-12-08T13:20:02.012Z|-300|RTK|0.9.0|LIFE|INFO|GNSS|ev=BOOT;boot_n=5\n") == 0);
+
+    // 4. UI Sim action + virtual tap + interpolated swipe
+    static const FicUiActionDef_t kActs[] = {
+        { "ZERO", "Zero sensor", sim_test_handler }
+    };
+    fic_ui_sim_register_actions(kActs, 1U);
+    char resp[64] = {};
+    assert(fic_ui_sim_exec_action("zero", "ok", resp, sizeof(resp)));
+    assert(std::strcmp(resp, "act=ok") == 0);
+
+    assert(fic_ui_sim_inject_swipe(100, 200, 300, 200, 200U, 1000U));
+    int16_t tx = 0, ty = 0;
+    bool pressed = false;
+    assert(fic_ui_sim_poll_touch(1100U, &tx, &ty, &pressed));
+    assert(pressed && tx == 200 && ty == 200);
+    assert(fic_ui_sim_poll_touch(1250U, &tx, &ty, &pressed));
+    assert(pressed && tx == 300 && ty == 200);
+    assert(fic_ui_sim_poll_touch(1260U, &tx, &ty, &pressed));
+    assert(!pressed);
+    assert(!fic_ui_sim_poll_touch(1270U, &tx, &ty, &pressed));
+}
+
 } // namespace
 
 int main(void)
@@ -294,6 +372,7 @@ int main(void)
     test_ring_buffer();
     test_ficp_crc_and_codec();
     test_ficp_session_and_watchdog();
-    std::printf("[PASS] test_fic_core: matrix_math, ahrs_9dof, ring_buf, ficp passed\n");
+    test_diag_format_agg_and_uisim();
+    std::printf("[PASS] test_fic_core: matrix_math, ahrs_9dof, ring_buf, ficp, diag passed\n");
     return 0;
 }

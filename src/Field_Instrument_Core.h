@@ -2,9 +2,9 @@
 #define FIELD_INSTRUMENT_CORE_H
 
 #define FIC_CORE_VERSION_MAJOR 1
-#define FIC_CORE_VERSION_MINOR 2
-#define FIC_CORE_VERSION_PATCH 14
-#define FIC_CORE_VERSION_STR   "1.2.14"
+#define FIC_CORE_VERSION_MINOR 3
+#define FIC_CORE_VERSION_PATCH 0
+#define FIC_CORE_VERSION_STR   "1.3.0"
 
 #include "boards/fic_board_types.h"
 #include "bus/fic_i2c_bsp.h"
@@ -20,6 +20,7 @@
 #include "display/fic_axs15231b.h"
 #include "display/fic_lvgl_port.h"
 #include "display/fic_screenshot.h"
+#include "display/fic_ui_widgets.h"
 #include "audio/codec_board/codec_board.h"
 #include "audio/codec_board/codec_init.h"
 #include "audio/fic_audio_beeper.h"
@@ -28,6 +29,12 @@
 #include "storage/fic_ring_logger.h"
 #include "storage/fic_core_log.h"
 #include "storage/fic_settings_json.h"
+#include "diag/fic_stat_agg.h"
+#include "diag/fic_log_format.h"
+#include "diag/fic_ui_sim.h"
+#include "diag/fic_device_life.h"
+#include "diag/fic_log_ctrl.h"
+#include "diag/fic_cmd_router.h"
 #include "ble/fic_ble_companion.h"
 #include "net/fic_web_portal.h"
 

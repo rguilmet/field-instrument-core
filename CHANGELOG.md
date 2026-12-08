@@ -1,5 +1,17 @@
 # Changelog
 
+## [v1.3.0] - 2026-12-08
+### Added
+- **Generalized Observability, Logging & Remote-Control Platform (`src/diag/`, `src/net/fic_web_portal_diag.cpp`):**
+  - `docs/fic_observability_remote_control.md`: Canonical engineering specification for UTC time discipline, `FICLOG L1` 10-field multi-delimiter (`|` -> `;` -> `,`) schema, retention/backpressure policy, three-layer Birth & Life Record, and remote control over Serial / HTTP / reserved `FICP v1.1`.
+  - `fic_log_format.{h,cpp}` & `fic_log_ctrl.{h,cpp}`: Two-stage early-boot logging (`BOOT+...` / `utcOff=UNK` in PSRAM -> `BOOT_SYNC` `HDR` anchor -> rotating `2 MB x 20` SD session logs + never-pruned `/logs/lifecycle.log`), `32 KB` non-draining PSRAM history ring (`LOGDUMP`), 6 levels x 16 categories, auto-expiring `ttl_s` debug leases, `FIC_LOG_RL` rate-limiter, `> 75%` priority backpressure, and automatic secret redaction (`***`).
+  - `fic_device_life.{h,cpp}`: Read-only factory ESP32 eFuse MAC `device_id`, persistent `NVS` (`"fic_life"`) lifetime counters (`first_boot_utc`, `boot_count`, `abnormal_reset_count`, `fw_update_count`, `cal_count`, `i2c_present_mask`), and zero-Flash `RTC_NOINIT_ATTR` crash breadcrumb safe during live 2.8B RGB scans.
+  - `fic_cmd_router.{h,cpp}` & `fic_ui_sim.{h,cpp}` & `fic_stat_agg.h`: Flash-resident command tables (`HELP`, `PING`, `VER`, `HEALTH`, `LIFE`, `STACK`, `I2C`, `LOGCFG`, `LOGDUMP`, `UI LIST/TILE/ACT/TAP/SWIPE`, `SHOT`, `LS`, `REBOOT`), `cid` correlation IDs, virtual touch injection into `fic_lvgl_port.c`, and Welford `FicStatAgg_t` `AGG` summaries.
+  - `fic_web_portal_diag.cpp`: Optional `settings.json`-gated `GET /api/health` and `POST /api/cmd` routes (`X-FIC-Token` support) + `fic_web_portal_is_remote_cmd_armed()`.
+  - `src/display/fic_ui_widgets.{h,cpp}`: Purely visual `<` / `>` scroll indicators (`fic_ui_attach_scroll_indicators`) for horizontally scrollable LVGL button rows.
+  - `src/ble/fic_ble_protocol.h`: Reserved `FICP v1.1` IDs (`FICP_MSG_DIAG_CMD_REQ = 0x40`, `FICP_MSG_DIAG_CMD_RSP = 0x41`, `FICP_FEAT_DIAG_REMOTE`).
+  - `extras/tools/fic_debug_cli.py`: Cross-instrument host triage & AI debugging CLI (`--serial` / `--http`) supporting `cmd`, `health`, `life`, `logdump`, `ui-walk`, `triage-bundle`, and `parse-log` (with retroactive `BOOT_SYNC` UTC reconstruction).
+
 ## [v1.2.14] - 2026-12-07
 ### Fixed
 - **TWDT Yield During `FFat` BMP Screenshot Writes (`src/display/fic_screenshot.cpp`):**
