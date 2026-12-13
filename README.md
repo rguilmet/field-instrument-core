@@ -2,7 +2,7 @@
 
 Shared ESP32-S3 BSP, resilient dual-bus I2C recovery, display, audio, storage, web portal, sensor drivers, and 9-DOF AHRS math core for Waveshare ESP32-S3 field instruments.
 
-## Included Modules (v1.3.1)
+## Included Modules (v1.3.2)
 - `boards/`: Declarative board pin/bus descriptors (`FicBoardProfile_t`) with presets for Waveshare ESP32-S3-Touch-LCD-3.5B (`waveshare_s3_35b.h`), Waveshare ESP32-S3-Touch-LCD-3.49 v3 (`waveshare_s3_349_v3.h`), and Waveshare ESP32-S3-Touch-LCD-2.8B (`waveshare_s3_28b.h`).
 - `bus/`: Parameterized ESP-IDF `i2c_master` BSP (`fic_i2c_bsp.h`) with FreeRTOS recursive locks, 18-clock open-drain GPIO bus clear, `0x61`/`0x71` sentinel detection, two-tier runtime bus recovery, and bus lifecycle hooks across `I2C_NUM_0` and `I2C_NUM_1`.
 - `io/`: `esp_io_expander` + `esp_io_expander_tca9554` wired to `fic_i2c_bsp` bus locks and reattach hooks.
@@ -16,7 +16,7 @@ Shared ESP32-S3 BSP, resilient dual-bus I2C recovery, display, audio, storage, w
   - `fic_audio_beeper.h`: Priority-4 Core 1 tone synthesizer & queue with dynamic internal DMA PCM buffer.
 - `storage/`:
   - `fic_ring_buf.h`: Lock-free-friendly byte ring primitive (`drop_oldest` / `drop_newest` modes).
-  - `fic_fs_manager.h`: Primary/fallback `fs::FS` registry and `fs_mux` helpers.
+  - `fic_fs_manager.h`: Primary/fallback `fs::FS` registry, `fs_mux` helpers, and `fic_fs_get_space_bytes()` (`esp_vfs_fat_info()` wrapper).
   - `fic_ring_logger.h`: Multi-instance PSRAM file ring logger with decoupled `buf_mux` / `file_mux` / `fs_mux`.
   - `fic_core_log.h`: Hardened `32 KB` PSRAM console + SD logger with task-scoped re-entrancy (`s_io_owner_task`) and zero `#define Serial` hijack.
   - `fic_settings_json.h`: Atomic JSON persistence (`.tmp` + read-back verify + `.bak` + `rename()`) and recovery loader.

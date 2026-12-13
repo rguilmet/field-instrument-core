@@ -1,4 +1,5 @@
 #include "fic_fs_manager.h"
+#include <esp_vfs_fat.h>
 #include <string.h>
 
 static FicStorageHandle_t s_primary     = {0};
@@ -85,4 +86,25 @@ extern "C" const FicStorageHandle_t *fic_fs_get_primary(void)
 extern "C" const FicStorageHandle_t *fic_fs_get_fallback(void)
 {
     return s_has_fallback ? &s_fallback : nullptr;
+}
+
+extern "C" bool fic_fs_get_space_bytes(const char *vfs_mount_path,
+                                    uint64_t *total_bytes_out,
+                                    uint64_t *free_bytes_out)
+{
+    if (vfs_mount_path == nullptr || vfs_mount_path[0] != '/') {
+        return false;
+    }
+    uint64_t tot    = 0ULL;
+    uint64_t free_b = 0ULL;
+    if (esp_vfs_fat_info(vfs_mount_path, &tot, &free_b) != ESP_OK || tot == 0ULL || free_b > tot) {
+        return false;
+    }
+    if (total_bytes_out != nullptr) {
+        *total_bytes_out = tot;
+    }
+    if (free_bytes_out != nullptr) {
+        *free_bytes_out = free_b;
+    }
+    return true;
 }

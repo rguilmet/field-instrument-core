@@ -1,5 +1,9 @@
 # Changelog
 
+## [v1.3.2] - 2026-12-13
+### Added
+- **VFS-Mount-Aware FAT Free-Space Query (`src/storage/fic_fs_manager.{h,cpp}`):** Added `fic_fs_get_space_bytes(const char *vfs_mount_path, uint64_t *total_bytes_out, uint64_t *free_bytes_out)` backed by `esp_vfs_fat_info()`. Avoids the Arduino-ESP32 `SD_MMC.totalBytes()` / `usedBytes()` defect (hardcoded `f_getfree("0:")`) that misreads internal `FFat`'s partition whenever `FFat` mounts before MicroSD.
+
 ## [v1.3.1] - 2026-12-08
 ### Fixed
 - **Zero-Stack PSRAM Scratch Logging & Event-Task Stack Safety (`src/diag/fic_log_format.cpp`, `src/diag/fic_log_ctrl.{h,cpp}`):**

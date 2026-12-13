@@ -36,6 +36,7 @@ void fic_fs_set_mutex(SemaphoreHandle_t mux);
 SemaphoreHandle_t fic_fs_get_mutex(void);
 bool fic_fs_lock(uint32_t timeout_ms);
 void fic_fs_unlock(void);
+bool fic_fs_get_space_bytes(const char *vfs_mount_path, uint64_t *total_bytes_out, uint64_t *free_bytes_out);
 
 #ifdef __cplusplus
 }
