@@ -1,7 +1,14 @@
 # Field Instrument Core: Observability, Logging & Remote Control Specification (FICLOG L1)
 
-**Version:** `v1.0` (`Field_Instrument_Core >= v1.3.0`)
+**Version:** `v1.1` (`Field_Instrument_Core >= v1.3.1`)
 **Scope:** Shared ESP32-S3 field instruments (`RTK_Rover`, `Magnetic_Field_Scanner`, `Differential_Pressure_Meter`)
+
+| Component / Instrument | Current Status | Version | Notes |
+| :--- | :--- | :--- | :--- |
+| `Field_Instrument_Core` | **Released** | `v1.3.1` | PSRAM scratch logging, single-pass redact, duplicate-route guard |
+| `Differential_Pressure_Meter` | **Verified Pilot (`COM5`)** | `v0.2.1` | Live Serial + Wi-Fi STA/NTP/Portal + `REM` pill/border verified |
+| `RTK_Rover` | Pending Migration | `v0.14.15` -> `v0.15.0` | Target next adoption milestone |
+| `Magnetic_Field_Scanner` | Pending Migration | `v6.0.1` | Planned following `RTK_Rover` |
 
 ---
 
@@ -55,9 +62,10 @@ L1|<seq>|<ts_utc>|<utcOff>|<app>|<fw>|<rec_type>|<lvl>|<cat>|<payload>
 
 ### Append-Only Key Registry (`L1`)
 Released key names keep permanent semantic meaning (add new keys or deprecate old ones; never repurpose):
-* `HDR`: `phase` (`BOOT_SYNC`, `CLK_STEP`, `TZ_SET`, `OPEN`), `ts_src` (`BOOT`, `RTC`, `NTP`, `GNSS`), `up_ms`, `step_ms`, `fic`, `tz`, `board`, `dev`, `reset`.
-* `LIFE`: `ev` (`BIRTH`, `BOOT`, `FW_UPG`, `CAL`, `HW_CHG`), `dev`, `boot_n`, `abn_n`, `up_min`, `prev_fw`, `new_fw`, `i2c_old`, `i2c_new`, `cal_n`.
-* `FLT`: `err`, `reason`, `last_tile`, `last_phase`, `abn_n`, `min_dram`, `bus`, `addr`, `action`, `suppressed`.
+* `HDR`: `phase` (`BOOT_SYNC`, `CLK_STEP`, `TZ_SET`, `OPEN`), `ts_src` (`BOOT`, `RTC`, `NTP`, `GNSS`), `up_ms`, `step_s`, `fic`, `tz`, `board`, `dev`, `reset`.
+* `LIFE`: `ev` (`BIRTH`, `BOOT`, `FW_UPG`, `CAL`, `HW_CHG`), `dev`, `boot_n`, `abn_n`, `up_min`, `reset`, `prev_fw`, `new_fw`, `fw_upg_n`, `i2c_old`, `i2c_new`, `cal_n`, `kind`, `utc`.
+* `FLT`: `err`, `reason`, `last_tile`, `last_phase`, `prev_up_s`, `abn_n`, `min_dram`, `bus`, `addr`, `action`, `suppressed`.
+* `EVT` / `RAW`: `msg`, `sd_log`, `file`, `shot`, `path`, `ms`.
 * `CMD`: `cid`, `src` (`SER`, `HTTP`, `BLE`), `cmd`, `res` (`OK`, `ERR`).
 * `AGG`: `win_s`, `n`, `dram`, `i2c0_err`, `heals`, plus instrument summary keys (`dp_min`, `dp_max`, `dp_mean`, etc.).
 
@@ -67,7 +75,7 @@ Released key names keep permanent semantic meaning (add new keys or deprecate ol
 
 1. **Read-Only Factory Identity:** Uses `esp_efuse_mac_get_default()` (`EFUSE_BLK1` 48-bit MAC, strictly read-only) formatted as uppercase 12-hex `device_id`.
 2. **Wear-Leveled NVS Ledger (`"fic_life"`, `~96 B`):** Tracks `first_boot_utc`, `boot_count`, `abnormal_reset_count`, `total_uptime_min`, `fw_update_count`, `last_fw_ver`, `cal_count`, `last_cal_utc`, `i2c_present_mask`, `total_faults`, `total_shots`, `total_recs`.
-3. **RGB-Safe `RTC_NOINIT_ATTR` Breadcrumb (`~64 B`):** Updates `session_uptime_s`, `last_tile`, `min_dram_free`, and `last_phase` strictly in RAM while the display runs (zero NVS Flash writes during live RGB LCD scan!). Rolls into NVS cleanly at boot before display init, on calibration/settings save, or on clean `REBOOT`.
+3. **RGB-Safe `RTC_NOINIT_ATTR` Breadcrumb (`~64 B`):** Updates `session_uptime_s`, `last_tile`, `min_dram_free`, and `last_phase` strictly in RAM while the display runs (`fic_device_life_set_defer_nvs(true)` is mandatory on RGB LCD boards such as Waveshare 2.8B and recommended on QSPI boards during high-rate acquisition/audio to avoid NVS SPI Flash stalls). Rolls into NVS cleanly at boot before display init, on calibration/settings save, or on clean `REBOOT`. Consumers MUST call `fic_device_life_note_phase("RUN")` at the end of `setup()` (plus transient tags such as `"WIFI"` or `"SHOT"`) and `fic_device_life_note_tile(tile_idx)` whenever the active tile changes so crash breadcrumbs report exact active phase and tile.
 4. **Never-Pruned `/logs/lifecycle.log`:** `LIFE` records (firmware updates, hardware presence changes, calibrations, abnormal resets) append to `/logs/lifecycle.log` on MicroSD independently of rotating session logs.
 
 ---
@@ -79,6 +87,7 @@ Released key names keep permanent semantic meaning (add new keys or deprecate ol
 * **Priority Backpressure:** If PSRAM SD ring fill exceeds `75%`, `DBG` and `RAW` records are shed first (`dropped_dbg` incremented in `HEALTH`), preserving `LIFE`, `FLT`, `EVT`, `AGG`, and `CMD`.
 * **Auto-Expiring Debug Leases:** Raising serial or SD log level above `INFO` (`DBG`/`TRACE`) sets a `ttl_s` timer (default `300 s`) that automatically reverts to `INFO` on expiry.
 * **Rate Limiting:** Hot error paths use `FIC_LOG_RL(min_ms, ...)` so repeated faults emit once per window with `;suppressed=N`.
+* **Zero-Stack PSRAM Scratch Logging Contract (`>= v1.3.1`):** `fic_log_ctrl` allocates a single PSRAM `FicLogScratch_t` workspace (`0 B` static `DRAM0`, `0 B` caller stack) serialized under `log_mux` with a recursive reentrancy guard, and `fic_log_format_l1()` performs single-pass payload sanitization and redaction. All instrument `printf` wrappers (`dpm_log_printf`, `rover_printf`, `mfs_printf`) **MUST** forward `va_list` directly to `fic_log_ctrl_vwrite_raw(fmt, args)` (never allocating `256-512 B` local buffers on caller stacks) so callbacks executing on compact ESP-IDF stacks (such as `arduino_events` `4,096 B` or `sys_evt` `~2.3 KB`) cannot trigger stack canary panics.
 
 ---
 
@@ -89,6 +98,21 @@ All transports call one entrypoint (`fic_cmd_execute()`), assigning a monotonic 
 * **Core Commands:** `HELP`, `PING`, `VER`, `HEALTH` (JSON), `LIFE` (JSON), `STACK`, `I2C [SCAN|RECOVER]`, `LOGCFG`, `LOGDUMP [n]`, `UI LIST`, `UI TILE <idx>`, `UI ACT <name> [arg]`, `UI TAP <x> <y> [hold_ms]`, `UI SWIPE <x1> <y1> <x2> <y2> [ms]`, `SHOT`, `LS`, `REBOOT`.
 * **USB-CDC Serial:** Always active via `fic_cmd_poll_serial(&Serial)`.
 * **Wi-Fi HTTP (`fic_web_portal`):**
-  * `GET /api/health` and `POST /api/cmd` run **only** while the user-started Web Portal is active **and** `settings.json` sets `"remote_cmd_enabled": true` (default `false`). Optional `"remote_cmd_token"` enforces `X-FIC-Token`.
-  * **On-Screen Remote Armed Indicator:** Instruments display a **magenta (`#E040FB`) `REM` status-bar pill** (flashing on command RX) **and a `2 px` magenta perimeter frame** whenever HTTP remote control is armed.
+  * `GET /api/health` is a read-only diagnostic endpoint available whenever the user-started Web Portal is active (enforcing optional `X-FIC-Token` when `"remote_cmd_token"` is non-empty).
+  * `POST /api/cmd` is a mutating endpoint available **only** while the Web Portal is active **and** `settings.json` sets `"remote_cmd_enabled": true` (returning `HTTP 403` when `false` and `HTTP 401` on invalid `X-FIC-Token`).
+  * `fic_web_portal.cpp` (`>= v1.3.1`) guards `setup_web_routes()` with `s_routes_registered` so repeated Start/Stop cycles do not append duplicate `WebServer` handlers in `DRAM0`.
+  * **On-Screen Remote Armed Indicator:** Instruments display a **magenta (`#E040FB`) `REM` status-bar pill** (flashing on command RX) **and a `2 px` magenta perimeter frame** whenever HTTP remote control is armed (`fic_web_portal_is_remote_cmd_armed()`).
 * **BLE `FICP v1.1` (Reserved):** `FICP_FEAT_DIAG_REMOTE = (1UL << 7)`, `FICP_MSG_DIAG_CMD_REQ = 0x40`, `FICP_MSG_DIAG_CMD_RSP = 0x41` are reserved in `fic_ble_protocol.h` for future companion-app integration, honoring BLE/Wi-Fi mutual exclusion.
+
+---
+
+## 7. Consumer Instrument Adoption Checklist
+
+1. **Early-Boot Identity & Logger:** Call `fic_device_life_init()`, `fic_log_ctrl_early_init()`, and `fic_device_life_emit_boot_records()` at the top of `setup()`, route all instrument `printf`/log wrappers through `fic_log_ctrl_vwrite_raw(fmt, args)`, and map `FIC_CAT_APP0..APP5` names via `fic_log_ctrl_set_cat_name()`.
+2. **Lifecycle & Crash Forensics:** Call `fic_device_life_note_phase("RUN")` at the end of `setup()` (with `"WIFI"` / `"SHOT"` around transient modes), `fic_device_life_note_tile()` on screen switches, `fic_device_life_tick_runtime()` every `1 s`, and `fic_device_life_note_i2c_mask()` after probing buses.
+3. **UTC Time & `minutesOffsetToUTC`:** Keep hardware RTC/CSV/system time in strict UTC, call `fic_log_ctrl_set_tz()` whenever `minutesOffsetToUTC` or `timezone_label` loads/changes, and call `fic_log_ctrl_note_clock_sync("RTC"|"NTP"|"GNSS")` + `fic_device_life_note_utc_valid()` on valid sync.
+4. **SD Session Logging & `FFat` Guard:** Call `fic_log_ctrl_activate_sd(logs_dir)` only when MicroSD is mounted (never continuous logging on `FFat`), supply `sd_free_mb_cb`, and call `fic_log_ctrl_flush()` / `fic_log_ctrl_tick()` on Priority-1 `loop()`.
+5. **`settings.json` & Web Portal Diagnostics:** Persist `"remote_cmd_enabled": false` and `"remote_cmd_token": ""`, wire `is_remote_cmd_enabled_cb`, `get_remote_cmd_token_cb`, and `on_remote_cmd_rx_cb` in `FicWebPortalCfg_t`, and leave `GET /api/health` / `POST /api/cmd` registration to `fic_web_portal_diag_register()`.
+6. **Command Router & Virtual UI:** Initialize `fic_cmd_init(&hooks)` with Flash-resident extension commands (`fic_cmd_register_ext()`) and logical actions (`fic_ui_sim_register_actions()`), and poll physical `::Serial` via `fic_cmd_poll_serial(&::Serial)`.
+7. **Touch Sim & On-Screen `REM` Indicator:** Ensure `fic_ui_sim_poll_touch()` runs in the LVGL touch read callback (built into `fic_lvgl_port.c`), and display the magenta `#E040FB` `REM` pill + `2 px` top-layer perimeter frame gated by `fic_web_portal_is_remote_cmd_armed()`.
+8. **KPI Summary & Live Verification:** Emit a `60 s` `FicStatAgg_t` `FIC_LOG_AGG` summary in acquisition tasks, confirm static `DRAM0 <= 25%` (`0` compiler warnings), and verify `VER`, `HEALTH`, `LIFE`, `STACK`, `LOGDUMP`, `UI` navigation, `SHOT`, and Wi-Fi Start/Stop live via `fic_debug_cli.py`.
