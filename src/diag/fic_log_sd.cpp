@@ -1,5 +1,6 @@
 #include "fic_log_internal.h"
 #include "fic_device_life.h"
+#include "../net/fic_web_portal.h"
 #include "../storage/fic_fs_manager.h"
 
 #include <Arduino.h>
@@ -280,6 +281,9 @@ extern "C" void fic_log_ctrl_deactivate_sd(void)
 
 extern "C" void fic_log_ctrl_flush(void)
 {
+    if (fic_web_portal_is_ota_active()) {
+        return;
+    }
     if (!g_fic_log_shared.inited || !g_fic_log_shared.sd_active || g_fic_log_shared.sd_mem == NULL) {
         return;
     }

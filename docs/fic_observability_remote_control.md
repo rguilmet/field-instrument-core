@@ -1,11 +1,11 @@
 # Field Instrument Core: Observability, Logging & Remote Control Specification (FICLOG L1)
 
-**Version:** `v1.1` (`Field_Instrument_Core >= v1.3.1`)
+**Version:** `v1.2` (`Field_Instrument_Core >= v1.4.0`)
 **Scope:** Shared ESP32-S3 field instruments (`RTK_Rover`, `Magnetic_Field_Scanner`, `Differential_Pressure_Meter`)
 
 | Component / Instrument | Current Status | Version | Notes |
 | :--- | :--- | :--- | :--- |
-| `Field_Instrument_Core` | **Released** | `v1.3.3` | `.txt` SD session/lifecycle logs, console ring decoupling, touch OOB + 2-poll glitch filter |
+| `Field_Instrument_Core` | **Released** | `v1.4.0` | Web Portal v2 `PROGMEM` SPA, batch delete, `GET /api/info` & `/api/logs`, streaming `POST /api/ota` (`FIC_OTA_TAG`), `ESPmDNS`, `fic_ota_push.py` |
 | `Differential_Pressure_Meter` | **Verified Pilot (`COM5`)** | `v0.2.1` | Live Serial + Wi-Fi STA/NTP/Portal + `REM` pill/border verified |
 | `RTK_Rover` | **Verified (`COM3`)** | `v0.15.2` | Plan 4 complete; Serial + Wi-Fi `/api/health` + BLE + `/sdcard` VFS verified |
 | `Magnetic_Field_Scanner` | **Verified (`COM7`)** | `v6.1.1` | Serial + `UI` sim + `TOUCHDBG` + `SHOT` + `60 s` `AGG` + `/sdcard` VFS verified |
@@ -98,8 +98,12 @@ All transports call one entrypoint (`fic_cmd_execute()`), assigning a monotonic 
 * **Core Commands:** `HELP`, `PING`, `VER`, `HEALTH` (JSON), `LIFE` (JSON), `STACK`, `I2C [SCAN|RECOVER]`, `LOGCFG`, `LOGDUMP [n]`, `UI LIST`, `UI TILE <idx>`, `UI ACT <name> [arg]`, `UI TAP <x> <y> [hold_ms]`, `UI SWIPE <x1> <y1> <x2> <y2> [ms]`, `SHOT`, `LS`, `REBOOT`.
 * **USB-CDC Serial:** Always active via `fic_cmd_poll_serial(&Serial)`.
 * **Wi-Fi HTTP (`fic_web_portal`):**
-  * `GET /api/health` is a read-only diagnostic endpoint available whenever the user-started Web Portal is active (enforcing optional `X-FIC-Token` when `"remote_cmd_token"` is non-empty).
+  * `ESPmDNS` (`http://<mdns_hostname>.local/`) starts on STA connect and ends cleanly on portal stop.
+  * `GET /api/info` exposes non-secret instrument identity (`app`, `board`, `fw`, `fic`, `mdns`, `ip`, `softap`, `ota_ready`, `remote_cmd_armed`, `token_required`, `write_locked`, storage flags).
+  * `GET /api/files?fs=sd|ffat` & `POST /api/files/delete` provide PSRAM-backed recursive file inventory, storage free/total space, active-log `protected` (`HTTP 409`/`skipped`) and `settings.json` `critical` tagging, and `HTTP 423` write-lock protection.
+  * `GET /api/health` and `GET /api/logs?n=1..250` are read-only diagnostic endpoints available whenever the user-started Web Portal is active (enforcing optional `X-FIC-Token` when `"remote_cmd_token"` is non-empty).
   * `POST /api/cmd` is a mutating endpoint available **only** while the Web Portal is active **and** `settings.json` sets `"remote_cmd_enabled": true` (returning `HTTP 403` when `false` and `HTTP 401` on invalid `X-FIC-Token`).
+  * `POST /api/ota` provides dual-layer validated streaming Wi-Fi OTA (`403` if unconfigured, `401` on invalid `X-FIC-Token`, `423` if write-locked, `0xE9` + `0xABCD5432` header check, incremental `FicOtaTagScanner_t` match against `FIC_DEFINE_OTA_TAG`, `fic_web_portal_is_ota_active()` SD flush pause guard, clean log/NVS flush, and `500 ms` deferred reboot). Host automation uses [`extras/tools/fic_ota_push.py`](../extras/tools/fic_ota_push.py).
   * `fic_web_portal.cpp` (`>= v1.3.1`) guards `setup_web_routes()` with `s_routes_registered` so repeated Start/Stop cycles do not append duplicate `WebServer` handlers in `DRAM0`.
   * **On-Screen Remote Armed Indicator:** Instruments display a **magenta (`#E040FB`) `REM` status-bar pill** (flashing on command RX) **and a `2 px` magenta perimeter frame** whenever HTTP remote control is armed (`fic_web_portal_is_remote_cmd_armed()`).
 * **BLE `FICP v1.1` (Reserved):** `FICP_FEAT_DIAG_REMOTE = (1UL << 7)`, `FICP_MSG_DIAG_CMD_REQ = 0x40`, `FICP_MSG_DIAG_CMD_RSP = 0x41` are reserved in `fic_ble_protocol.h` for future companion-app integration, honoring BLE/Wi-Fi mutual exclusion.

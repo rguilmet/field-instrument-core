@@ -11,6 +11,9 @@
 #include "diag/fic_stat_agg.h"
 #include "diag/fic_log_format.h"
 #include "diag/fic_ui_sim.h"
+#include "net/fic_ota_tag.h"
+#include "power/fic_axp2101.h"
+#include "power/fic_battery_adc.h"
 
 namespace {
 
@@ -369,6 +372,154 @@ void test_diag_format_agg_and_uisim(void)
     assert(!fic_ui_sim_poll_touch(1270U, &tx, &ty, &pressed));
 }
 
+void test_ota_tag_scanner(void)
+{
+    // 1. 1-byte split match
+    FicOtaTagScanner_t sc = {};
+    fic_ota_tag_scanner_init(&sc, "MFS", "ws349v3");
+    const char *s1 = "xxxFIC_APP_TAG:APP=MFS;BOARD=ws349v3;FW=6.2.0\nyyy";
+    for (size_t i = 0U; s1[i] != '\0'; i++) {
+        const uint8_t b = static_cast<uint8_t>(s1[i]);
+        fic_ota_tag_scanner_feed(&sc, &b, 1U);
+    }
+    assert(fic_ota_tag_scanner_matched(&sc));
+    assert(std::strcmp(fic_ota_tag_scanner_found_tag(&sc), "FIC_APP_TAG:APP=MFS;BOARD=ws349v3;FW=6.2.0") == 0);
+
+    // 2. Multi-chunk split with printf format decoy and wrong-target tag before real tag
+    fic_ota_tag_scanner_init(&sc, "MFS", "ws349v3");
+    const char *chunks[] = {
+        "noise_FIC_APP_TAG:APP=%s;BOARD=%s;FW=%s\n",
+        "FIC_APP_TAG:APP=RTK;BOARD=ws35b;FW=0.16.0\n",
+        "middle_pad_FIC_APP_TA",
+        "G:APP=MFS;BOA",
+        "RD=ws349v3;FW=6.",
+        "2.0\ntrailer"
+    };
+    for (size_t c = 0U; c < sizeof(chunks) / sizeof(chunks[0]); c++) {
+        fic_ota_tag_scanner_feed(&sc, reinterpret_cast<const uint8_t *>(chunks[c]), std::strlen(chunks[c]));
+    }
+    assert(fic_ota_tag_scanner_matched(&sc));
+    assert(std::strcmp(fic_ota_tag_scanner_found_tag(&sc), "FIC_APP_TAG:APP=MFS;BOARD=ws349v3;FW=6.2.0") == 0);
+
+    // 3. Mismatched target captures detected tag and stays unmatched
+    fic_ota_tag_scanner_init(&sc, "MFS", "ws349v3");
+    const char *wrong = "abcFIC_APP_TAG:APP=RTK;BOARD=ws35b;FW=0.16.0\nxyz";
+    fic_ota_tag_scanner_feed(&sc, reinterpret_cast<const uint8_t *>(wrong), std::strlen(wrong));
+    assert(!fic_ota_tag_scanner_matched(&sc));
+    assert(std::strcmp(fic_ota_tag_scanner_found_tag(&sc), "FIC_APP_TAG:APP=RTK;BOARD=ws35b;FW=0.16.0") == 0);
+
+    // 4. Missing tag
+    fic_ota_tag_scanner_init(&sc, "DPM", "ws28b");
+    const char *none = "FIC_APP_TAG:APP=DPM;BAD=1\nrandom_bytes";
+    fic_ota_tag_scanner_feed(&sc, reinterpret_cast<const uint8_t *>(none), std::strlen(none));
+    assert(!fic_ota_tag_scanner_matched(&sc));
+    assert(fic_ota_tag_scanner_found_tag(&sc)[0] == '\0');
+}
+
+void test_axp2101_icc_encoding(void)
+{
+    struct Vec { uint16_t req; uint8_t reg; uint16_t act; };
+    const Vec vecs[] = {
+        {    0U, 0x04U,  100U },
+        {   99U, 0x04U,  100U },
+        {  100U, 0x04U,  100U },
+        {  124U, 0x04U,  100U },
+        {  125U, 0x05U,  125U },
+        {  175U, 0x07U,  175U },
+        {  200U, 0x08U,  200U },
+        {  250U, 0x08U,  200U },
+        {  299U, 0x08U,  200U },
+        {  300U, 0x09U,  300U },
+        {  450U, 0x0AU,  400U },
+        {  500U, 0x0BU,  500U },
+        {  800U, 0x0EU,  800U },
+        { 1000U, 0x10U, 1000U },
+        { 1500U, 0x10U, 1000U },
+        { 2000U, 0x10U, 1000U }
+    };
+    for (size_t i = 0U; i < sizeof(vecs) / sizeof(vecs[0]); i++) {
+        uint16_t act = 0U;
+        uint8_t reg = fic_axp2101_encode_icc_ma(vecs[i].req, &act);
+        assert(reg == vecs[i].reg);
+        assert(act == vecs[i].act);
+    }
+
+    uint8_t prev_reg = 0U;
+    uint16_t prev_act = 0U;
+    for (uint16_t ma = 0U; ma <= 2000U; ma++) {
+        uint16_t act = 0U;
+        uint8_t reg = fic_axp2101_encode_icc_ma(ma, &act);
+        assert(reg >= 0x04U && reg <= 0x10U);
+        assert(act >= 100U && act <= 1000U);
+        assert(reg >= prev_reg && act >= prev_act);
+        prev_reg = reg;
+        prev_act = act;
+    }
+}
+
+void test_battery_adc_model(void)
+{
+    uint8_t prev_pct = 0U;
+    for (int mv = 2500; mv <= 4500; mv += 10) {
+        uint8_t p = fic_battery_adc_voltage_to_pct((float)mv / 1000.0f);
+        assert(p <= 100U);
+        assert(p >= prev_pct);
+        prev_pct = p;
+    }
+    assert(fic_battery_adc_voltage_to_pct(3.20f) == 0U);
+    assert(fic_battery_adc_voltage_to_pct(4.20f) == 100U);
+
+    FicBatteryAdcCfg_t cfg = {};
+    fic_battery_adc_default_cfg(&cfg, 4, 3.0f);
+    FicBatteryAdcState_t st = {};
+    fic_battery_adc_state_reset(&st);
+    FicBatteryAdcReading_t r = {};
+
+    // 9-sample median spike rejection (3.75 V nominal, 200 mV and 1900 mV spikes)
+    const int32_t s1[9] = { 1250, 200, 1250, 1900, 1250, 1250, 1250, 1250, 1250 };
+    fic_battery_adc_update_from_mv(&st, &cfg, s1, &r);
+    assert(r.median_mv == 1250);
+    assert(std::fabs(r.raw_v - 3.75f) < 1e-4f);
+    assert(std::fabs(r.voltage_v - 3.75f) < 1e-4f);
+    assert(!r.usb_likely && !r.low_warn && !r.crit_warn);
+
+    // EMA smoothing (0.85 * 3.75 + 0.15 * 4.05 = 3.795 V)
+    const int32_t s2[9] = { 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350, 1350 };
+    fic_battery_adc_update_from_mv(&st, &cfg, s2, &r);
+    assert(std::fabs(r.voltage_v - 3.795f) < 1e-3f);
+
+    // Hysteresis checks (alpha=1.0 for step tests)
+    cfg.ema_alpha = 1.0f;
+    fic_battery_adc_state_reset(&st);
+    const int32_t v354[9] = { 1180, 1180, 1180, 1180, 1180, 1180, 1180, 1180, 1180 }; // 3.54 V
+    fic_battery_adc_update_from_mv(&st, &cfg, v354, &r);
+    assert(r.low_warn && !r.crit_warn && !r.usb_likely);
+
+    const int32_t v357[9] = { 1190, 1190, 1190, 1190, 1190, 1190, 1190, 1190, 1190 }; // 3.57 V (< 3.60 V)
+    fic_battery_adc_update_from_mv(&st, &cfg, v357, &r);
+    assert(r.low_warn);
+
+    const int32_t v361[9] = { 1203, 1204, 1203, 1203, 1204, 1203, 1204, 1203, 1203 }; // 3.609 V (>= 3.60 V)
+    fic_battery_adc_update_from_mv(&st, &cfg, v361, &r);
+    assert(!r.low_warn && !r.crit_warn);
+
+    const int32_t v339[9] = { 1130, 1130, 1130, 1130, 1130, 1130, 1130, 1130, 1130 }; // 3.39 V
+    fic_battery_adc_update_from_mv(&st, &cfg, v339, &r);
+    assert(r.low_warn && r.crit_warn);
+
+    const int32_t v426[9] = { 1420, 1420, 1420, 1420, 1420, 1420, 1420, 1420, 1420 }; // 4.26 V (USB)
+    fic_battery_adc_update_from_mv(&st, &cfg, v426, &r);
+    assert(r.usb_likely && !r.low_warn && !r.crit_warn);
+
+    const int32_t v420[9] = { 1400, 1400, 1400, 1400, 1400, 1400, 1400, 1400, 1400 }; // 4.20 V (>= 4.17 V)
+    fic_battery_adc_update_from_mv(&st, &cfg, v420, &r);
+    assert(r.usb_likely);
+
+    const int32_t v411[9] = { 1370, 1370, 1370, 1370, 1370, 1370, 1370, 1370, 1370 }; // 4.11 V (< 4.17 V)
+    fic_battery_adc_update_from_mv(&st, &cfg, v411, &r);
+    assert(!r.usb_likely);
+}
+
 } // namespace
 
 int main(void)
@@ -379,6 +530,9 @@ int main(void)
     test_ficp_crc_and_codec();
     test_ficp_session_and_watchdog();
     test_diag_format_agg_and_uisim();
-    std::printf("[PASS] test_fic_core: matrix_math, ahrs_9dof, ring_buf, ficp, diag passed\n");
+    test_ota_tag_scanner();
+    test_axp2101_icc_encoding();
+    test_battery_adc_model();
+    std::printf("[PASS] test_fic_core: matrix_math, ahrs_9dof, ring_buf, ficp, diag, ota_tag, power passed\n");
     return 0;
 }

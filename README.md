@@ -2,7 +2,7 @@
 
 Shared ESP32-S3 BSP, resilient dual-bus I2C recovery, display, audio, storage, web portal, sensor drivers, and 9-DOF AHRS math core for Waveshare ESP32-S3 field instruments.
 
-## Included Modules (v1.3.3)
+## Included Modules (v1.4.0)
 - `boards/`: Declarative board pin/bus descriptors (`FicBoardProfile_t`) with presets for Waveshare ESP32-S3-Touch-LCD-3.5B (`waveshare_s3_35b.h`), Waveshare ESP32-S3-Touch-LCD-3.49 v3 (`waveshare_s3_349_v3.h`), and Waveshare ESP32-S3-Touch-LCD-2.8B (`waveshare_s3_28b.h`).
 - `bus/`: Parameterized ESP-IDF `i2c_master` BSP (`fic_i2c_bsp.h`) with FreeRTOS recursive locks, 18-clock open-drain GPIO bus clear, `0x61`/`0x71` sentinel detection, two-tier runtime bus recovery, and bus lifecycle hooks across `I2C_NUM_0` and `I2C_NUM_1`.
 - `io/`: `esp_io_expander` + `esp_io_expander_tca9554` wired to `fic_i2c_bsp` bus locks and reattach hooks.
@@ -28,11 +28,12 @@ Shared ESP32-S3 BSP, resilient dual-bus I2C recovery, display, audio, storage, w
   - `fic_ble_protocol.h`: Pure C/C++ `FICP v1.0.0` wire frame codec (`0xAA 0x55`, `CRC-16/CCITT-FALSE`), streaming `CRC-32`, `state_rev` & `5 s` slave-mode watchdog.
   - `fic_ble_companion.h` & `fic_ble_enable.h`: Direct ESP-IDF NimBLE C GATT server (`5f494350-0001-4b10-a8e1-464943500001`, `MTU 517`, `CTRL` + optional `STREAM` pipes, Octal PSRAM ring/staging buffers, bidirectional state sync, and atomic SD/FFat file transfer). Include `<ble/fic_ble_enable.h>` once in BLE-enabled sketches.
 - `net/`:
-  - `fic_web_portal.h`: Core 1 Priority-3 Wi-Fi STA/SoftAP file portal with deferred teardown, NTP RTC sync, sortable file browser, Blob downloads, BMP->PNG viewer, and automatic BLE companion mutual-exclusion suspend/resume hooks.
+  - `fic_web_portal.h`: Core 1 Priority-3 Wi-Fi STA/SoftAP portal with `ESPmDNS` (`http://<host>.local/`), zero-CDN `PROGMEM` SPA (`fic_web_portal_html.h`), PSRAM-backed batch file management (`/api/files`, `/api/files/delete`), live diagnostics (`/api/info`, `/api/health`, `/api/logs`, `/api/cmd`), active session log protection, Blob downloads, BMP->PNG viewer, and automatic BLE companion mutual-exclusion suspend/resume hooks.
+  - `fic_ota_tag.h`: `.rodata`-anchored `FIC_DEFINE_OTA_TAG(app, board, fw)` macro and chunk-safe `FicOtaTagScanner_t` driving dual-layer cross-flash-protected streaming Wi-Fi OTA (`POST /api/ota`).
 - `math/`: `fic_matrix_math.h` (NxN partial-pivot linear solver, 3x3 inverse/Jacobi eigensolver, 3D ellipsoid & Kabsch alignment).
 - `fusion/`: `fic_ahrs_9dof.h` (instance-safe 9-DOF Madgwick filter, 8 right-handed orientation permutations, stationary gyro FOC, gated gravity fusion).
 - `sensors/`: `fic_qmi8658.h`, `fic_sen0696.h`, `fic_mmc5983ma.h`.
-- `rtc/` & `power/`: `fic_pcf85063.h`, `fic_axp2101.h`.
+- `rtc/` & `power/`: `fic_pcf85063.h`, `fic_axp2101.h` (configurable `100..1000 mA` `REG 0x62` charge current), `fic_battery_adc.h` (eFuse-calibrated 9-sample median + EMA + hysteresis monitor).
 
 ## Standard FreeRTOS & Memory Contract
 All consumer instruments built on `Field_Instrument_Core` share a single ESP32-S3 dual-core and memory architecture (`fic_board_types.h`):
@@ -47,9 +48,9 @@ All consumer instruments built on `Field_Instrument_Core` share a single ESP32-S
 - **Hardware Datasheets & Technical Articles:** Archived centrally in [`Field_Instrument_Reference`](https://github.com/rguilmet/field-instrument-reference) (`datasheets/` and `articles/` for ESP32-S3, Waveshare boards, E220, UM982, RM3100, SEN0696, MMC5983MA, QMI8658, ES8311, AXP2101, I2C app notes).
 
 ## Verification & Extras
-- `extras/tools/`: Reusable hardware bring-up and characterization utilities ([`e220/`](extras/tools/e220) setup, channel scanner, link tester, multi-rate bench suite; [`um98x/`](extras/tools/um98x) Unicore receiver provisioning).
+- `extras/tools/`: Reusable hardware bring-up and characterization utilities ([`e220/`](extras/tools/e220) setup, channel scanner, link tester, multi-rate bench suite; [`um98x/`](extras/tools/um98x) Unicore receiver provisioning; [`fic_debug_cli.py`](extras/tools/fic_debug_cli.py); [`fic_ota_push.py`](extras/tools/fic_ota_push.py)).
 - `extras/unit_tests/`: Host C++17 unit tests & ESP32-S3 syntax gate (`python extras/unit_tests/run_tests.py`).
-- `extras/ci_compile_all.ps1`: Multi-instrument CI script (`-Target All|Core|Rover|Mfs|Dpm`) enforcing `0` warnings and static `DRAM0 <= 25%`.
+- `extras/ci_compile_all.ps1`: Multi-instrument CI script (`-Target All|Core|Rover|Mfs|Dpm`, optional `-ExportDir` `.ota.json` manifests, `-Jobs`) enforcing `0` warnings and static `DRAM0 <= 25%`.
 - `scripts/check_secrets.py`: Pre-push secrets & privacy scanner.
 
 ## Dependencies

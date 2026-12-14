@@ -1,9 +1,11 @@
 #include "fic_web_portal.h"
+#include "fic_web_portal_internal.h"
 #include "fic_web_portal_html.h"
 #include "../rtc/fic_pcf85063.h"
 #include "../storage/fic_fs_manager.h"
 #include "../storage/fic_settings_json.h"
 
+#include <ESPmDNS.h>
 #include <WebServer.h>
 #include <WiFi.h>
 #include <esp_heap_caps.h>
@@ -13,7 +15,7 @@
 #include <time.h>
 
 static FicWebPortalCfg_t s_cfg                      = {0};
-void fic_web_portal_diag_register(WebServer *server, const FicWebPortalCfg_t *cfg);
+static volatile bool     s_mdns_active              = false;
 static volatile bool     s_wifi_active              = false;
 static volatile bool     s_wifi_starting            = false;
 static volatile bool     s_wifi_abort_requested     = false;
@@ -29,7 +31,7 @@ static fic_web_ble_is_active_cb_t s_ble_is_active_cb = nullptr;
 static fic_web_ble_suspend_cb_t   s_ble_suspend_cb   = nullptr;
 static fic_web_ble_resume_cb_t    s_ble_resume_cb    = nullptr;
 
-static void web_log(const char *fmt, ...)
+void fic_web_portal_log(const char *fmt, ...)
 {
     char buf[224];
     va_list args;
@@ -44,6 +46,8 @@ static void web_log(const char *fmt, ...)
     }
 }
 
+#define web_log fic_web_portal_log
+
 static void notify_status(const char *status_text)
 {
     if (s_cfg.on_status_cb != nullptr) {
@@ -51,26 +55,12 @@ static void notify_status(const char *status_text)
     }
 }
 
-static SemaphoreHandle_t active_fs_mux(void)
-{
-    return (s_cfg.fs_mux != NULL) ? s_cfg.fs_mux : fic_fs_get_mutex();
-}
-
-static fs::FS *get_target_fs(const String &fs_param)
-{
-    if (fs_param == "sd" && s_cfg.primary_fs != nullptr) {
-        return s_cfg.primary_fs;
-    }
-    if (s_cfg.fallback_fs != nullptr) {
-        return s_cfg.fallback_fs;
-    }
-    return s_cfg.primary_fs ? s_cfg.primary_fs : fic_fs_get_active();
-}
-
 static void handleRoot(void)
 {
     if (!s_server) return;
-    s_server->send(200, "text/html; charset=utf-8", fic_web_render_portal_page(&s_cfg));
+    size_t len = 0U;
+    const char *html = fic_web_get_spa_html_progmem(&len);
+    s_server->send_P(200, "text/html; charset=utf-8", html, len);
 }
 
 static void handleSetTime(void)
@@ -93,14 +83,6 @@ static void handleSetTime(void)
     s_server->send(200, "text/plain", "OK");
 }
 
-static bool is_path_safe(const String &p)
-{
-    if (p.length() == 0U) return false;
-    if (p.indexOf("..") >= 0) return false;
-    if (p.indexOf('\\') >= 0) return false;
-    return true;
-}
-
 static void handleDownload(void)
 {
     if (!s_server) return;
@@ -109,19 +91,23 @@ static void handleDownload(void)
         return;
     }
     String path    = s_server->arg("file");
-    if (!is_path_safe(path)) {
+    if (!fic_web_portal_is_path_safe(path)) {
         s_server->send(400, "text/plain", "Invalid file path");
         return;
     }
     String fs_type = s_server->hasArg("fs") ? s_server->arg("fs") : "ffat";
-    fs::FS *target_fs = get_target_fs(fs_type);
+    fs::FS *target_fs = fic_web_portal_get_target_fs(&s_cfg, fs_type);
     if (!target_fs) {
         s_server->send(503, "text/plain", "Storage not mounted");
         return;
     }
 
     if (!path.startsWith("/")) path = "/" + path;
-    SemaphoreHandle_t mux = active_fs_mux();
+    if (path == "/") {
+        s_server->send(400, "text/plain", "Invalid file path");
+        return;
+    }
+    SemaphoreHandle_t mux = fic_web_portal_active_fs_mux(&s_cfg);
     if (mux && xSemaphoreTake(mux, pdMS_TO_TICKS(500)) != pdTRUE) {
         s_server->send(503, "text/plain", "Storage busy");
         return;
@@ -241,7 +227,12 @@ static void handleDelete(void)
         return;
     }
     String path    = s_server->arg("file");
-    if (!is_path_safe(path)) {
+    if (!fic_web_portal_is_path_safe(path)) {
+        s_server->send(400, "text/plain", "Invalid file path");
+        return;
+    }
+    if (!path.startsWith("/")) path = "/" + path;
+    if (path == "/") {
         s_server->send(400, "text/plain", "Invalid file path");
         return;
     }
@@ -253,10 +244,14 @@ static void handleDelete(void)
         return;
     }
     String fs_type = s_server->hasArg("fs") ? s_server->arg("fs") : "ffat";
-    fs::FS *target_fs = get_target_fs(fs_type);
+    if (fic_web_portal_is_active_log(fs_type, path)) {
+        web_log("[WIFI] Blocked delete of protected active log '%s'\n", path.c_str());
+        s_server->send(409, "text/plain", "Conflict: active session log is protected");
+        return;
+    }
+    fs::FS *target_fs = fic_web_portal_get_target_fs(&s_cfg, fs_type);
     if (target_fs) {
-        if (!path.startsWith("/")) path = "/" + path;
-        SemaphoreHandle_t mux = active_fs_mux();
+        SemaphoreHandle_t mux = fic_web_portal_active_fs_mux(&s_cfg);
         if (!mux || xSemaphoreTake(mux, pdMS_TO_TICKS(500)) == pdTRUE) {
             target_fs->remove(path);
             if (mux) xSemaphoreGive(mux);
@@ -276,7 +271,7 @@ static void handleUpload(void)
     if (!s_server) return;
     HTTPUpload &upload = s_server->upload();
     String fs_type = s_server->hasArg("fs") ? s_server->arg("fs") : "ffat";
-    fs::FS *target_fs = get_target_fs(fs_type);
+    fs::FS *target_fs = fic_web_portal_get_target_fs(&s_cfg, fs_type);
     if (!target_fs) {
         return;
     }
@@ -284,7 +279,7 @@ static void handleUpload(void)
     if (upload.status == UPLOAD_FILE_START) {
         s_upload_rejected = false;
         s_upload_reject_reason[0] = '\0';
-        if (!is_path_safe(upload.filename)) {
+        if (!fic_web_portal_is_path_safe(upload.filename)) {
             s_upload_rejected = true;
             snprintf(s_upload_reject_reason, sizeof(s_upload_reject_reason), "invalid filename");
             web_log("[WIFI] Blocked upload with invalid filename '%s'\n", upload.filename.c_str());
@@ -354,6 +349,8 @@ static void setup_web_routes(void)
         }
     }, handleUpload);
     fic_web_portal_diag_register(s_server, &s_cfg);
+    fic_web_portal_files_register(s_server, &s_cfg);
+    fic_web_portal_ota_register(s_server, &s_cfg);
 }
 
 extern "C" void fic_web_portal_register_ble_hooks(fic_web_ble_is_active_cb_t is_active_cb,
@@ -572,6 +569,22 @@ static void wifi_connect_worker(void)
         notify_status(s_wifi_ip);
         web_log("[WIFI] Connected to '%s'! Web Portal: http://%s/\n", ssid, s_wifi_ip);
 
+        if (!s_wifi_abort_requested && !s_wifi_stop_pending &&
+            s_cfg.mdns_hostname != nullptr && s_cfg.mdns_hostname[0] != '\0') {
+            if (s_mdns_active) {
+                MDNS.end();
+                s_mdns_active = false;
+            }
+            const uint16_t port = s_cfg.http_port ? s_cfg.http_port : 80U;
+            if (MDNS.begin(s_cfg.mdns_hostname)) {
+                MDNS.addService("http", "tcp", port);
+                s_mdns_active = true;
+                web_log("[WIFI] mDNS: http://%s.local/\n", s_cfg.mdns_hostname);
+            } else {
+                web_log("[WIFI WARN] mDNS begin('%s') failed\n", s_cfg.mdns_hostname);
+            }
+        }
+
         if (!s_wifi_abort_requested && !s_wifi_stop_pending) {
             const char *ntp = (s_cfg.ntp_server && s_cfg.ntp_server[0] != '\0') ? s_cfg.ntp_server : "pool.ntp.org";
             configTime(0, 0, ntp);
@@ -727,6 +740,10 @@ extern "C" void fic_web_portal_handle(void)
         if (s_server) {
             s_server->stop();
         }
+        if (s_mdns_active) {
+            MDNS.end();
+            s_mdns_active = false;
+        }
         if ((WiFi.getMode() & WIFI_MODE_AP) != 0) {
             WiFi.softAPdisconnect(true);
         }
@@ -752,4 +769,5 @@ extern "C" void fic_web_portal_handle(void)
     if (s_wifi_active && s_server) {
         s_server->handleClient();
     }
+    fic_web_portal_ota_tick();
 }

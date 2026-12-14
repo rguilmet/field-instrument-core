@@ -45,7 +45,26 @@ void fic_axp2101_set_log_callback(fic_log_cb_t cb)
     s_axp_log_cb = cb;
 }
 
-void fic_axp2101_init(void)
+bool fic_axp2101_set_charge_current_ma(uint16_t ma, uint16_t *actual_ma_out)
+{
+    uint16_t actual_ma = 0U;
+    uint8_t reg_val = fic_axp2101_encode_icc_ma(ma, &actual_ma);
+    if (actual_ma_out != NULL) {
+        *actual_ma_out = actual_ma;
+    }
+    if (fic_pmic_dev == NULL || !s_axp_online) {
+        return false;
+    }
+    if (fic_i2c_write_buff_ptr_port(0U, &fic_pmic_dev, AXP2101_REG_ICC_CFG, &reg_val, 1) != ESP_OK) {
+        axp_log("[PMIC] AXP2101 REG 0x62 write failed (target %umA)\n", (unsigned)actual_ma);
+        return false;
+    }
+    axp_log("[PMIC] AXP2101 charge current set: %umA (REG 0x62=0x%02X)\n",
+            (unsigned)actual_ma, (unsigned)reg_val);
+    return true;
+}
+
+void fic_axp2101_init_cfg(uint16_t charge_current_ma)
 {
     if (fic_pmic_dev == NULL) {
         return;
@@ -85,18 +104,23 @@ void fic_axp2101_init(void)
             fic_i2c_write_buff_ptr_port(0U, &fic_pmic_dev, AXP2101_REG_DC_ONOFF, &dc_en, 1);
         }
 
-        // Configure safe 500mA charge current (0.5C for 1000mAh battery) per AXP2101 REG 0x62 (01011b = 0x0B)
-        uint8_t icc_500ma = 0x0B;
-        fic_i2c_write_buff_ptr_port(0U, &fic_pmic_dev, AXP2101_REG_ICC_CFG, &icc_500ma, 1);
+        // Configure charge current per AXP2101 REG 0x62 (clamped 100..1000 mA)
+        uint16_t actual_icc_ma = 500U;
+        (void)fic_axp2101_set_charge_current_ma(charge_current_ma, &actual_icc_ma);
 
         FicAxp2101Status_t st = {0};
         fic_axp2101_read(&st);
-        axp_log("[PMIC] AXP2101 (0x34) ONLINE -- ChipID: 0x%02X | LDO0:0x%02X DC:0x%02X | VBAT: %.2fV (%u%%) | VBUS: %.2fV (%s) | Charging: %s\n",
-                chip_id, ldo0, dc_en, st.battery_voltage_v, st.battery_percent,
+        axp_log("[PMIC] AXP2101 (0x34) ONLINE -- ChipID: 0x%02X | LDO0:0x%02X DC:0x%02X | ICC: %umA | VBAT: %.2fV (%u%%) | VBUS: %.2fV (%s) | Charging: %s\n",
+                chip_id, ldo0, dc_en, (unsigned)actual_icc_ma, st.battery_voltage_v, st.battery_percent,
                 st.vbus_voltage_v, st.vbus_good ? "YES" : "NO", st.is_charging ? "YES" : "NO");
     } else {
         axp_log("[PMIC] AXP2101 (0x34) FAIL -- Not responding on I2C0\n");
     }
+}
+
+void fic_axp2101_init(void)
+{
+    fic_axp2101_init_cfg(500U);
 }
 
 void fic_axp2101_read(FicAxp2101Status_t *status)

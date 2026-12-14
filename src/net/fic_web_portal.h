@@ -47,6 +47,10 @@ typedef struct {
     fic_web_remote_enabled_cb_t is_remote_cmd_enabled_cb;
     fic_web_remote_token_cb_t  get_remote_cmd_token_cb;
     fic_web_remote_rx_cb_t     on_remote_cmd_rx_cb;
+    const char                *mdns_hostname;
+    const char                *app_id;
+    const char                *board_id;
+    bool                       ota_enabled;
 } FicWebPortalCfg_t;
 
 extern "C" {
@@ -75,6 +79,7 @@ bool fic_web_portal_is_softap(void);
 bool fic_web_portal_is_starting(void);
 bool fic_web_portal_is_busy(void);
 bool fic_web_portal_is_remote_cmd_armed(void);
+bool fic_web_portal_is_ota_active(void);
 const char *fic_web_portal_get_ip(void);
 
 #ifdef __cplusplus
