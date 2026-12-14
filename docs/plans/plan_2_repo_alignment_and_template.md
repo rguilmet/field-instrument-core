@@ -1,8 +1,8 @@
 # Plan 2: Field Instrument Canonical Project Template & Cross-Repo Alignment
 
 > [!NOTE]
-> **Status:** IN PROGRESS (Phase 2.1 Active)  
-> **Document Version:** `1.1.0`  
+> **Status:** IN PROGRESS (Phases 2.1 & 2.2 Complete; Phase 2.3 Pending)  
+> **Document Version:** `1.2.0`  
 > **Target Repositories:**  
 > - `Field_Instrument_Core` (`v1.4.0` template specification + starter scaffold under `extras/project_template/`)  
 > - `Magnetic_Field_Scanner` (`v6.2.1` security hooks, privacy cleanup, `docs/` & `scripts/` alignment)  
@@ -89,6 +89,7 @@ Per [`AGENTS.md`](../../../AGENTS.md), generic cross-project tooling belongs in 
 | :--- | :--- | :--- | :--- |
 | **`md_to_pdf.py`** | `Magnetic_Field_Scanner/scripts/` | **`Field_Instrument_Core/extras/tools/md_to_pdf.py`** | **Promote & generalize:** Add `__filename__` / `__version__` (`v1.0.0`) banner and `--out-dir` flag for on-demand PDF export into `.gitignore`'d folders across any instrument repo. |
 | **`scale_images.py`** | `Magnetic_Field_Scanner/scripts/` | **`Field_Instrument_Core/extras/tools/scale_images.py`** | **Promote & generalize:** Add `__filename__` / `__version__` (`v1.0.0`) banner and `--dir`, `--max-size`, `--threshold-mb` CLI flags instead of hardcoded `docs/images`. |
+| **`redact_dataset.py`** | Phase 2.2 one-off scrubber | **`Field_Instrument_Core/extras/tools/redact_dataset.py`** | **New shared tool (`v1.0.0`):** Reusable CLI (`--dry-run`, `--in-place`, `--out-dir`, `--self-test`) scrubbing JSON credentials, `.secrets.local` tokens/patterns, and local machine paths across future shared bench/characterization datasets. |
 | **`check_secrets.py`** (`v1.2.0`) | Divergent copies (`RTK`, `DPM`, `FIC`) | **`Field_Instrument_Core/extras/project_template/scripts/`** *(synced identically to each repo's `scripts/`)* | **Unify:** Replace hardcoded `origin/master` vs. `origin/main` with dynamic `@{u}` tracking ref (`origin/main` fallback) and sync identically so standalone GitHub clones keep working pre-push checks without drift. |
 | **`install_git_hooks.py`** (`v1.2.0`) | Separate copies (`RTK`, `DPM`) | **`Field_Instrument_Core/extras/project_template/scripts/`** *(synced identically to each repo's `scripts/`)* | **Unify:** Sync identical hook installer across all 4 repos. |
 | `fic_debug_cli.py`, `fic_ota_push.py`, `e220/*`, `um98x/*` | `Field_Instrument_Core/extras/tools/` | **`Field_Instrument_Core/extras/tools/`** | **Keep:** Already shared in `FIC`. |
@@ -163,7 +164,7 @@ Per [`AGENTS.md`](../../../AGENTS.md), generic cross-project tooling belongs in 
 
 | Gate | Scope | Pass Criteria |
 | :--- | :--- | :--- |
-| **`A1` Template & Core Gate** | `Field_Instrument_Core` | `docs/project_template.md`, `docs/ui_design_standard.md`, `extras/project_template/`, and promoted `extras/tools/{md_to_pdf.py,scale_images.py}` present; `python extras/unit_tests/run_tests.py`, `py_compile`, and `check_secrets.py` pass `[PASS] 100% CLEAN`. |
+| **`A1` Template & Core Gate** | `Field_Instrument_Core` | `docs/project_template.md`, `docs/ui_design_standard.md`, `extras/project_template/`, and shared `extras/tools/{md_to_pdf.py,scale_images.py,redact_dataset.py}` present; `python extras/unit_tests/run_tests.py`, `py_compile`, and `check_secrets.py` pass `[PASS] 100% CLEAN`. |
 | **`A2` Security & Pre-Push Hook Gate** | All 4 repos (`MFS`, `RTK`, `DPM`, `FIC`) | `.git/hooks/pre-push` active in every repo and `python scripts/check_secrets.py` reports `[PASS] 100% CLEAN` with zero tracked secrets or `.agents/`/`GEMINI.md` files. |
 | **`A3` Branch & Link Integrity Gate** | `MFS`, `RTK`, `DPM` | `RTK_Rover` default branch migrated cleanly to `main` (local + GitHub `origin/main`); zero broken `docs/electrical/` or `docs/pdfs/` links in `MFS`; `DPM` `src/diag/` extracted cleanly. |
 | **`A4` Sequential Firmware Build Gate** | `MFS`, `RTK`, `DPM` | `ci_compile_all.ps1 -Target <Mfs|Rover|Dpm> -Jobs 1` passes with `0` compiler warnings and static `DRAM0 <= 25%` (`< 80 KB`). |

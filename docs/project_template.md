@@ -79,7 +79,8 @@ Every Python script defines independent `__filename__` / `__version__` SemVer he
 1. Copy [`../extras/project_template/sample.secrets.local`](../extras/project_template/sample.secrets.local) to `.secrets.local` (already `.gitignore`'d) and add any private SSIDs, callsigns, coordinates, or local paths.
 2. Run `python scripts/install_git_hooks.py` once after cloning to activate `.git/hooks/pre-push`.
 3. Never commit `.agents/`, `GEMINI.md`, generated binary PDFs (`docs/pdfs/*.pdf`), raw bench logs with private Wi-Fi/coordinates, or `settings.json` containing real credentials.
-4. Keep `python scripts/check_secrets.py` returning `[PASS] 100% CLEAN` before every push.
+4. Before staging bench/characterization datasets, triage bundles, or example configs, preview and scrub them via `python ../libraries/Field_Instrument_Core/extras/tools/redact_dataset.py <path> --dry-run` (then `--in-place` or `--out-dir <DIR>`).
+5. Keep `python scripts/check_secrets.py` returning `[PASS] 100% CLEAN` before every push.
 
 ---
 

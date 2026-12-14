@@ -10,11 +10,12 @@ import tempfile
 import unittest
 
 __filename__ = os.path.basename(__file__)
-__version__ = "v1.3.0"
+__version__ = "v1.4.0"
 
 UNIT_DIR = pathlib.Path(__file__).resolve().parent
 CORE_ROOT = UNIT_DIR.parent.parent
 SRC_DIR = CORE_ROOT / "src"
+TOOLS_DIR = CORE_ROOT / "extras" / "tools"
 
 
 def find_host_cpp_compiler():
@@ -153,6 +154,120 @@ class FicpProtocolTests(unittest.TestCase):
         self.assertEqual(len(frame), 11 + len(payload))
 
 
+class RedactDatasetTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if str(TOOLS_DIR) not in sys.path:
+            sys.path.insert(0, str(TOOLS_DIR))
+        import redact_dataset
+        cls.rd = redact_dataset
+
+    def test_json_paths_local_tokens_and_idempotency(self):
+        import io
+        import json
+
+        tok = "PrivCall" + "Sign77"
+        pat = "Priv" + "Street" + " 99"
+        wpass = "Bench" + "Pass99"
+        win_path = "C:" + "\\Users\\" + "bob\\MyBenchRepo\\logs\\run1.csv"
+        json_win_path = "C:" + "\\Users\\" + "bob\\MyBenchRepo\\cfg.json"
+        uri_path = "file:///" + "C:/Users/" + "bob/MyBenchRepo/README.md"
+        posix_path = "/home/" + "bob/MyBenchRepo/data.txt"
+        ext_home = "C:" + "\\Users\\" + "bob\\Desktop\\notes.txt"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp) / "MyBenchRepo"
+            bench = root / "characterization"
+            bench.mkdir(parents=True)
+            out_dir = pathlib.Path(tmp) / "shared_export"
+
+            (root / ".secrets.local").write_text(
+                json.dumps({
+                    "forbidden_tokens": [tok],
+                    "forbidden_patterns": [{"pattern": r"PrivStreet\s+\d+", "case_insensitive": True}],
+                    "forbidden_filenames": [".secrets.local"],
+                }),
+                encoding="utf-8",
+            )
+            (bench / ".secrets.local").write_text("{}", encoding="utf-8")
+
+            compact_json = bench / "compact.json"
+            compact_json.write_text(
+                json.dumps({
+                    "wifi_" + "ssid": "LabNet",
+                    "wifi_" + "password": wpass,
+                    "cc": 1600,
+                    "gains": [1.0, 2.5],
+                }, separators=(",", ":")),
+                encoding="utf-8",
+            )
+
+            indented_json = bench / "indented.json"
+            indented_json.write_text(
+                json.dumps({
+                    "ntrip_" + "user": "real_user",
+                    "ntrip_" + "password": wpass,
+                    "remote_cmd_token": "tok_live_123",
+                    "source_cfg": json_win_path,
+                    "flag": True,
+                }, indent=2) + "\n",
+                encoding="utf-8",
+            )
+
+            notes = bench / "notes.txt"
+            notes.write_text(
+                f"op={tok}\naddr={pat}\nwin={win_path}\nuri={uri_path}\nposix={posix_path}\next={ext_home}\n",
+                encoding="utf-8",
+            )
+
+            buf = io.StringIO()
+            old_out = sys.stdout
+            try:
+                sys.stdout = buf
+                parser = self.rd.build_parser()
+                s1 = self.rd.process_paths(parser.parse_args([
+                    str(bench),
+                    "--repo-root", str(root),
+                    "--out-dir", str(out_dir),
+                    "--json-key", "flag=false",
+                ]))
+                self.assertEqual(s1["modified"], 3)
+                self.assertFalse((out_dir / ".secrets.local").exists())
+
+                out_compact = (out_dir / "compact.json").read_text(encoding="utf-8")
+                self.assertNotIn("\n", out_compact.strip())
+                c_obj = json.loads(out_compact)
+                self.assertEqual(c_obj["wifi_" + "ssid"], "Your_SSID")
+                self.assertEqual(c_obj["wifi_" + "password"], "Your_PASSWORD")
+                self.assertEqual(c_obj["cc"], 1600)
+                self.assertEqual(c_obj["gains"], [1.0, 2.5])
+
+                out_indented = (out_dir / "indented.json").read_text(encoding="utf-8")
+                i_obj = json.loads(out_indented)
+                self.assertEqual(i_obj["ntrip_" + "user"], "Your_USER")
+                self.assertEqual(i_obj["ntrip_" + "password"], "Your_PASSWORD")
+                self.assertEqual(i_obj["remote_cmd_token"], "")
+                self.assertEqual(i_obj["flag"], False)
+                self.assertIn("<REPO_ROOT>\\cfg.json", i_obj["source_cfg"])
+
+                out_notes = (out_dir / "notes.txt").read_text(encoding="utf-8")
+                for secret in (tok, pat, "bob"):
+                    self.assertNotIn(secret, out_notes)
+                self.assertIn("<REPO_ROOT>\\logs\\run1.csv", out_notes)
+                self.assertIn("<REPO_ROOT>/README.md", out_notes)
+                self.assertIn("<REPO_ROOT>/data.txt", out_notes)
+                self.assertIn("<USER_HOME>\\Desktop\\notes.txt", out_notes)
+
+                s2 = self.rd.process_paths(parser.parse_args([str(out_dir), "--repo-root", str(root), "--dry-run"]))
+                self.assertEqual(s2["modified"], 0)
+            finally:
+                sys.stdout = old_out
+
+            captured = buf.getvalue()
+            for secret in (tok, pat, wpass, "bob", "LabNet", "tok_live_123"):
+                self.assertNotIn(secret, captured)
+
+
 def main():
     print(f"=== {__filename__} {__version__} ===")
     xtensa_gpp = find_xtensa_cpp_compiler()
@@ -170,6 +285,7 @@ def main():
     suite = unittest.TestSuite()
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(CoreInvariantTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(FicpProtocolTests))
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(RedactDatasetTests))
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     sys.exit(0 if result.wasSuccessful() else 1)
 

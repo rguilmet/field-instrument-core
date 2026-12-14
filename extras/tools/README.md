@@ -10,6 +10,22 @@ Reusable hardware configuration, RF spectrum diagnostic, link-testing, and bench
 | [`fic_ota_push.py`](fic_ota_push.py) | `v1.0.0` | Dual-layer `FIC_APP_TAG` verified streaming Wi-Fi OTA uploader (`POST /api/ota` + post-reboot `/api/health` verification). |
 | [`md_to_pdf.py`](md_to_pdf.py) | `v1.0.0` | Markdown-to-PDF exporter supporting relative images, percentage table widths, `--repo-url`, and `--out-dir` for ignored PDF exports. |
 | [`scale_images.py`](scale_images.py) | `v1.0.0` | CLI documentation image optimizer (`--dir`, `--max-size`, `--threshold-mb`) with `full_res/` backup support. |
+| [`redact_dataset.py`](redact_dataset.py) | `v1.0.0` | Shared dataset, log, and JSON config scrubber (`--dry-run`, `--in-place`, `--out-dir`, `--self-test`) aligned with `check_secrets.py`. |
+
+### Scrubbing Shared Bench & Characterization Datasets
+
+Preview redactions first (safe default `--dry-run`), then either scrub in place or export a clean copy before publishing:
+
+```powershell
+# Preview hits without modifying files
+python ../libraries/Field_Instrument_Core/extras/tools/redact_dataset.py characterization/ --dry-run
+
+# Scrub in place inside the repo before staging
+python ../libraries/Field_Instrument_Core/extras/tools/redact_dataset.py characterization/ --in-place
+
+# Export a clean shareable copy outside the repo (skips .secrets.local)
+python ../libraries/Field_Instrument_Core/extras/tools/redact_dataset.py characterization/ --out-dir ../shared_bench_bundle
+```
 
 ---
 
