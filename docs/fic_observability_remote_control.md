@@ -5,10 +5,10 @@
 
 | Component / Instrument | Current Status | Version | Notes |
 | :--- | :--- | :--- | :--- |
-| `Field_Instrument_Core` | **Released** | `v1.3.1` | PSRAM scratch logging, single-pass redact, duplicate-route guard |
+| `Field_Instrument_Core` | **Released** | `v1.3.2` | PSRAM scratch logging, single-pass redact, duplicate-route guard, `fic_fs_get_space_bytes` |
 | `Differential_Pressure_Meter` | **Verified Pilot (`COM5`)** | `v0.2.1` | Live Serial + Wi-Fi STA/NTP/Portal + `REM` pill/border verified |
-| `RTK_Rover` | Pending Migration | `v0.14.15` -> `v0.15.0` | Target next adoption milestone |
-| `Magnetic_Field_Scanner` | Pending Migration | `v6.0.1` | Planned following `RTK_Rover` |
+| `RTK_Rover` | **Verified (`COM3`)** | `v0.15.2` | Plan 4 complete; Serial + Wi-Fi `/api/health` + BLE + `/sdcard` VFS verified |
+| `Magnetic_Field_Scanner` | **Verified (`COM7`)** | `v6.1.0` | Plan 1 complete; Serial + `UI` sim + `SHOT` + `60 s` `AGG` + `/sdcard` VFS verified |
 
 ---
 
