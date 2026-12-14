@@ -1,0 +1,12 @@
+{
+  "minutesOffsetToUTC": -300,
+  "timezone_label": "EST",
+  "brightness": 80,
+  "wifi_ssid": "Your_SSID",
+  "wifi_password": "Your_PASSWORD",
+  "ap_ssid": "Instrument_AP",
+  "ap_password": "",
+  "remote_cmd_enabled": false,
+  "remote_cmd_token": "",
+  "enable_sd_session_log": false
+}

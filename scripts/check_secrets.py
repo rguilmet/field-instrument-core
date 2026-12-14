@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """
-check_secrets.py - Pre-Push and Pre-Commit Secrets and Privacy Scanner
-for Field_Instrument_Core.
+check_secrets.py - Canonical Pre-Push and Pre-Commit Secrets & Privacy Scanner
+for Field_Instrument_Core and derived Field Instrument repositories.
 
-Scans repository files and Git history to prevent accidental exposure of
-personally identifiable information (PII), private radio callsigns, private
-coordinates, hostnames, local Windows paths, and credentials before pushing.
+Scans tracked repository files and outgoing Git commit diffs to prevent accidental
+exposure of personally identifiable information (PII), private radio callsigns,
+private coordinates, hostnames, local Windows paths, and credentials before pushing.
+
+Generic security patterns are public and versioned. Project-specific private tokens,
+patterns, and forbidden filenames are loaded dynamically from an unversioned
+.secrets.local file in the repository root.
 """
 
 import argparse
@@ -16,16 +20,14 @@ import subprocess
 import sys
 
 __filename__ = os.path.basename(__file__)
-__version__ = "v1.0.0"
+__version__ = "v1.2.0"
 
+# Generic forbidden filenames that must never be committed to public repositories
 DEFAULT_FORBIDDEN_FILENAMES = {
     ".secrets.local",
-    "solve_deed_network.py",
-    "solve_adjoiner_lots.py",
-    "control_anchors.csv",
-    "homestead_parcels.json",
 }
 
+# Generic forbidden regex patterns and descriptive reasons for file content
 DEFAULT_FORBIDDEN_PATTERNS = [
     (re.compile(r"-----BEGIN (?:RSA|OPENSSH|DSA|EC|PGP) PRIVATE KEY-----"), "Cryptographic private key block"),
     (re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{36}\b"), "GitHub Personal Access Token (classic)"),
@@ -33,13 +35,22 @@ DEFAULT_FORBIDDEN_PATTERNS = [
     (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "AWS Access Key ID"),
     (re.compile(r"file:///[A-Za-z]:[/\\]Users[/\\]", re.IGNORECASE), "Absolute Windows user file URI"),
     (re.compile(r"[A-Za-z]:\\Users\\[A-Za-z0-9_-]+\\", re.IGNORECASE), "Absolute Windows user directory path"),
-    (re.compile(r'"wifi_password":\s*"(?!(?:Your-Password-Here|YourWiFiPassword|sample_password|""))[^"]+"', re.IGNORECASE), "Non-placeholder Wi-Fi password in JSON config"),
+    (
+        re.compile(
+            r'"wifi_password":\s*"(?!(?:Your-Password-Here|YourWiFiPassword|Your_PASSWORD|sample_password|""))[^"]+"',
+            re.IGNORECASE,
+        ),
+        "Non-placeholder Wi-Fi password in JSON config",
+    ),
 ]
 
+# File patterns or paths to skip from scanning (relative to repo root)
 DEFAULT_EXCLUDED_FILES = {
     os.path.normpath("scripts/check_secrets.py"),
     os.path.normpath("sample.secrets.local"),
     os.path.normpath(".secrets.local"),
+    os.path.normpath("extras/project_template/scripts/check_secrets.py"),
+    os.path.normpath("extras/project_template/sample.secrets.local"),
     os.path.normpath(".git"),
 }
 
@@ -60,8 +71,13 @@ def get_repo_root():
 
 
 def load_local_secrets_config(repo_root, custom_config_path=None):
-    """Load user-specific private tokens and regex patterns from .secrets.local if present."""
+    """
+    Load user-specific private tokens, regex patterns, and forbidden filenames from
+    .secrets.local if present in repo_root.
+    Returns tuple: (extra_filenames, extra_patterns, extra_exclusions).
+    """
     config_path = custom_config_path if custom_config_path else os.path.join(repo_root, ".secrets.local")
+
     extra_filenames = set()
     extra_patterns = []
     extra_exclusions = set()
@@ -109,8 +125,11 @@ def load_local_secrets_config(repo_root, custom_config_path=None):
             if isinstance(excl, str) and excl.strip():
                 extra_exclusions.add(os.path.normpath(excl.strip()))
 
-        print(f"[*] Loaded local secrets config from {os.path.basename(config_path)}: "
-              f"{len(tokens)} token(s), {len(patterns)} pattern(s), {len(filenames)} forbidden filename(s).")
+        print(
+            f"[*] Loaded local secrets config from {os.path.basename(config_path)}: "
+            f"{len(tokens)} token(s), {len(patterns)} pattern(s), {len(filenames)} forbidden filename(s)."
+        )
+
     except Exception as e:
         print(f"[WARN] Error reading local secrets config {config_path}: {e}")
 
@@ -135,13 +154,16 @@ def get_tracked_files(repo_root):
 
 
 def scan_file(filepath, repo_root, forbidden_patterns, excluded_files):
-    """Scan a single file for forbidden patterns."""
+    """Scan a single file for forbidden patterns. Returns list of (line_num, reason, line_text)."""
     rel_path = os.path.normpath(os.path.relpath(filepath, repo_root))
     if rel_path in excluded_files or rel_path.startswith(".git"):
         return []
 
     ext = os.path.splitext(filepath)[1].lower()
-    if ext in [".png", ".jpg", ".jpeg", ".pdf", ".zip", ".tar", ".gz", ".bin", ".ico", ".par", ".dwg", ".dxf"]:
+    if ext in [
+        ".png", ".jpg", ".jpeg", ".pdf", ".zip", ".tar", ".gz",
+        ".bin", ".ico", ".par", ".asm", ".psm", ".dwg", ".dxf", ".step", ".stp", ".stl",
+    ]:
         return []
 
     violations = []
@@ -161,6 +183,7 @@ def check_git_tracked_secrets(repo_root, forbidden_filenames, forbidden_patterns
     """Scan all tracked files in git for secrets and forbidden terms."""
     tracked_files = get_tracked_files(repo_root)
     total_violations = 0
+
     print(f"[*] Scanning {len(tracked_files)} tracked files for private data & secrets...")
 
     for rel_path in tracked_files:
@@ -173,6 +196,7 @@ def check_git_tracked_secrets(repo_root, forbidden_filenames, forbidden_patterns
         full_path = os.path.join(repo_root, rel_path)
         if not os.path.isfile(full_path):
             continue
+
         violations = scan_file(full_path, repo_root, forbidden_patterns, excluded_files)
         if violations:
             total_violations += len(violations)
@@ -185,7 +209,7 @@ def check_git_tracked_secrets(repo_root, forbidden_filenames, forbidden_patterns
 
 
 def check_unpushed_commits(repo_root, forbidden_patterns):
-    """Check outgoing commit diffs against remote tracking branch."""
+    """Check outgoing commit diffs against remote tracking branch (or origin/main fallback)."""
     total_violations = 0
     try:
         out = subprocess.check_output(
@@ -220,6 +244,8 @@ def check_unpushed_commits(repo_root, forbidden_patterns):
     for line in diff_out.splitlines():
         if line.startswith("+++ b/"):
             current_file = line[6:].strip()
+            continue
+        if os.path.normpath(current_file) in DEFAULT_EXCLUDED_FILES:
             continue
         if line.startswith("+") and not line.startswith("+++"):
             added_text = line[1:]

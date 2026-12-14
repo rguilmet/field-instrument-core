@@ -1,0 +1,6 @@
+# Contributing to <Instrument_Name>
+
+- **Semantic Versioning:** Increment `<APP>_FIRMWARE_VERSION` and `<APP>_FW_SEMVER` in `user_config.h` for every firmware iteration (`v[Major].[Minor].[Patch]`). Python utilities in `scripts/` define independent `__version__` strings.
+- **Compiler Warnings & Pure ASCII:** Build with `arduino-cli` (`app3M_fat9M_16MB`, `--warnings default`) and resolve all compiler warnings (including C++20 `-Wvolatile` compound-assignment checks). Use pure 7-bit ASCII in UI strings and logs (`deg`, `+/-`, `->`), and never pass `%f` to `lv_label_set_text_fmt()` (`LV_USE_FLOAT = 0`).
+- **DRAM0 & FreeRTOS Discipline:** Keep static `DRAM0 <= 25%` (`< 80 KB`). Route bulk LVGL UI creation to Octal PSRAM (`heap_caps_malloc_extmem_enable(64)` -> `(4096)`), never allocate non-DMA arrays `>= 1 KB` in static `.bss`, protect `I2C` access with `fic_i2c_lock_port()`, and keep all Flash / SD writes on Priority-1 `loop()`.
+- **Pre-Push Security Gate:** Copy `sample.secrets.local` to `.secrets.local` (`.gitignore`'d), install the hook via `python scripts/install_git_hooks.py`, and confirm `python scripts/check_secrets.py` reports `[PASS] 100% CLEAN` before pushing to `origin/main`.
