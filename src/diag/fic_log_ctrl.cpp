@@ -13,7 +13,9 @@
 #include <sys/time.h>
 #include <time.h>
 
-#define FIC_DEFAULT_TTL_S 300U
+#define FIC_DEFAULT_TTL_S    300U
+#define FIC_SER_RING_BYTES   4096U
+#define FIC_SER_DRAIN_CHUNK  512U
 
 #if defined(__GNUC__)
 #define FIC_LOG_NOINLINE __attribute__((noinline))
@@ -36,6 +38,10 @@ FicLogShared_t g_fic_log_shared = {
 };
 
 static Stream                   *s_console          = &::Serial;
+static SemaphoreHandle_t         s_console_mux      = NULL;
+static uint8_t                  *s_ser_mem          = NULL;
+static FicByteRing_t             s_ser_ring         = {};
+static char                     *s_tx_drain_buf     = NULL;
 static uint8_t                  *s_hist_mem         = NULL;
 static FicByteRing_t             s_hist_ring        = {};
 static size_t                    s_hist_cap         = 32768U;
@@ -96,6 +102,15 @@ static void ensure_rings(void)
     if (s_scratch == NULL) {
         s_scratch = (FicLogScratch_t *)alloc_psram_or_heap(sizeof(FicLogScratch_t));
     }
+    if (s_ser_mem == NULL) {
+        s_ser_mem = alloc_psram_or_heap(FIC_SER_RING_BYTES);
+        if (s_ser_mem != NULL) {
+            fic_ring_buf_init(&s_ser_ring, s_ser_mem, FIC_SER_RING_BYTES);
+        }
+    }
+    if (s_tx_drain_buf == NULL) {
+        s_tx_drain_buf = (char *)alloc_psram_or_heap(FIC_SER_DRAIN_CHUNK);
+    }
 }
 
 static void format_utc_ts(char *out, size_t out_sz)
@@ -137,6 +152,29 @@ static void write_console(const char *line, size_t len)
     if (s_console != NULL && line != NULL && len > 0U) {
         s_console->write((const uint8_t *)line, len);
     }
+}
+
+static void drain_console_ring(void)
+{
+    if (s_console == NULL || s_console_mux == NULL || s_ser_mem == NULL || s_tx_drain_buf == NULL) {
+        return;
+    }
+    if (xSemaphoreTake(s_console_mux, pdMS_TO_TICKS(10)) != pdTRUE) {
+        return;
+    }
+    for (int iter = 0; iter < 16; iter++) {
+        size_t n = 0U;
+        if (g_fic_log_shared.log_mux &&
+            xSemaphoreTakeRecursive(g_fic_log_shared.log_mux, pdMS_TO_TICKS(10)) == pdTRUE) {
+            n = fic_ring_buf_pop(&s_ser_ring, (uint8_t *)s_tx_drain_buf, FIC_SER_DRAIN_CHUNK);
+            xSemaphoreGiveRecursive(g_fic_log_shared.log_mux);
+        }
+        if (n == 0U) {
+            break;
+        }
+        write_console(s_tx_drain_buf, n);
+    }
+    xSemaphoreGive(s_console_mux);
 }
 
 static void check_ttl_expiry_locked(uint32_t now_ms)
@@ -236,7 +274,11 @@ static int emit_formatted_locked(FicLogRecType_t rec_type,
     size_t line_len = fic_log_format_l1(s_scratch->line_buf, sizeof(s_scratch->line_buf), &meta, payload);
     if (line_len > 0U) {
         if (want_serial) {
-            write_console(s_scratch->line_buf, line_len);
+            if (s_ser_mem != NULL) {
+                (void)fic_ring_buf_push(&s_ser_ring, (const uint8_t *)s_scratch->line_buf, line_len, true);
+            } else {
+                write_console(s_scratch->line_buf, line_len);
+            }
         }
         if (s_hist_mem != NULL) {
             (void)fic_ring_buf_push(&s_hist_ring, (const uint8_t *)s_scratch->line_buf, line_len, true);
@@ -314,6 +356,9 @@ extern "C" void fic_log_ctrl_early_init(const FicLogCtrlCfg_t *cfg)
     }
     if (g_fic_log_shared.file_mux == NULL) {
         g_fic_log_shared.file_mux = xSemaphoreCreateMutex();
+    }
+    if (s_console_mux == NULL) {
+        s_console_mux = xSemaphoreCreateMutex();
     }
     if (cfg != NULL) {
         if (cfg->app_id && cfg->app_id[0]) {
@@ -448,6 +493,7 @@ extern "C" int fic_log_ctrl_emit(FicLogRecType_t rec_type, FicLogLevel_t lvl, Fi
     }
     s_scratch_busy = false;
     xSemaphoreGiveRecursive(g_fic_log_shared.log_mux);
+    drain_console_ring();
     return out_len;
 }
 
@@ -514,6 +560,7 @@ extern "C" int fic_log_ctrl_emit_rl(uint32_t min_interval_ms,
     }
     s_scratch_busy = false;
     xSemaphoreGiveRecursive(g_fic_log_shared.log_mux);
+    drain_console_ring();
     return out_len;
 }
 
@@ -538,6 +585,7 @@ extern "C" int fic_log_ctrl_write_raw_line(const char *raw_line)
     int out_len = emit_raw_from_buf_locked(raw_line);
     s_scratch_busy = false;
     xSemaphoreGiveRecursive(g_fic_log_shared.log_mux);
+    drain_console_ring();
     return out_len;
 }
 
@@ -562,6 +610,7 @@ extern "C" int fic_log_ctrl_vwrite_raw(const char *fmt, va_list args)
     }
     s_scratch_busy = false;
     xSemaphoreGiveRecursive(g_fic_log_shared.log_mux);
+    drain_console_ring();
     return (n > 0) ? n : 0;
 }
 
@@ -598,6 +647,7 @@ extern "C" void fic_log_ctrl_tick(void)
         check_ttl_expiry_locked(millis());
         xSemaphoreGiveRecursive(g_fic_log_shared.log_mux);
     }
+    drain_console_ring();
 }
 
 extern "C" size_t fic_log_ctrl_dump_history(size_t max_lines, char *out, size_t out_sz)

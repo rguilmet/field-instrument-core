@@ -1,5 +1,12 @@
 # Changelog
 
+## [v1.3.3] - 2026-12-14
+### Fixed & Changed
+- **Browser-Safe `.txt` Log Extensions (`src/diag/fic_log_sd.cpp`, `docs/fic_observability_remote_control.md`):** Renamed MicroSD diagnostic logs from `session_<ts>.log` and `lifecycle.log` to `session_<ts>.txt` and `lifecycle.txt` so web browsers download and preview logs directly as `text/plain` without security blocks.
+- **SD Flush Concurrency & Idle Mutex Churn (`src/diag/fic_log_sd.cpp`):** Serialized `check_sd_space_ok()` cleanly inside `file_mux` + `fic_fs_lock()` inside `fic_log_ctrl_flush()`, and added `s_sd_dirty_unflushed` tracking so idle `loop()` calls no longer churn `file_mux`/`log_mux` every `10 ms` once dirty data is flushed.
+- **Console Ring Decoupling (`src/diag/fic_log_ctrl.cpp`):** Buffered serial console output in a `4 KB` PSRAM `s_ser_ring` and drained `512 B` chunks under a separate `s_console_mux` after releasing `log_mux` (`s_console_mux -> log_mux` strict lock order), preventing `HWCDC::write()` backpressure when USB is connected without an open terminal from stalling `log_mux` and dropping boot `EVT`/`MEM` records.
+- **Capacitive Touch Glitch & OOB Filtering (`src/display/fic_lvgl_port.c`):** Added raw-coordinate out-of-bounds rejection (`> panel_dim + 32` instead of clamping noise spikes onto screen edges) and a 2-consecutive-poll press confirmation filter (`press_streak >= 2`) in `TouchInputReadCallback()` to suppress single-frame capacitive/I2C phantom touches (while keeping virtual `fic_ui_sim` taps/swipes instant).
+
 ## [v1.3.2] - 2026-12-13
 ### Added
 - **VFS-Mount-Aware FAT Free-Space Query (`src/storage/fic_fs_manager.{h,cpp}`):** Added `fic_fs_get_space_bytes(const char *vfs_mount_path, uint64_t *total_bytes_out, uint64_t *free_bytes_out)` backed by `esp_vfs_fat_info()`. Avoids the Arduino-ESP32 `SD_MMC.totalBytes()` / `usedBytes()` defect (hardcoded `f_getfree("0:")`) that misreads internal `FFat`'s partition whenever `FFat` mounts before MicroSD.

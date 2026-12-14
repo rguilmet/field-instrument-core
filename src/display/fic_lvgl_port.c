@@ -170,6 +170,7 @@ static void TouchInputReadCallback(lv_indev_t *indev, lv_indev_data_t *indevData
     static lv_indev_state_t prev_state = LV_INDEV_STATE_RELEASED;
     static uint32_t last_log_ms = 0;
     static uint8_t  err_streak = 0;
+    static uint8_t  press_streak = 0;
     static uint32_t backoff_until_ms = 0;
 
     uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000ULL);
@@ -188,6 +189,7 @@ static void TouchInputReadCallback(lv_indev_t *indev, lv_indev_data_t *indevData
         indevData->state   = sim_pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
         s_last_user_activity_ms = now_ms;
         prev_state = indevData->state;
+        press_streak = 0U;
         return;
     }
 
@@ -197,6 +199,7 @@ static void TouchInputReadCallback(lv_indev_t *indev, lv_indev_data_t *indevData
         indevData->point.x = last_x;
         indevData->point.y = last_y;
         indevData->state   = LV_INDEV_STATE_RELEASED;
+        press_streak = 0U;
         return;
     }
 
@@ -204,6 +207,7 @@ static void TouchInputReadCallback(lv_indev_t *indev, lv_indev_data_t *indevData
         indevData->point.x = last_x;
         indevData->point.y = last_y;
         indevData->state   = LV_INDEV_STATE_RELEASED;
+        press_streak = 0U;
         return;
     }
 
@@ -224,42 +228,70 @@ static void TouchInputReadCallback(lv_indev_t *indev, lv_indev_data_t *indevData
         if (!corrupt_sentinel && buff[0] != 0xFF && buff[1] >= 1 && buff[1] <= max_pts && event_ok) {
             uint16_t raw_x = (((uint16_t)buff[2] & 0x0F) << 8) | (uint16_t)buff[3];
             uint16_t raw_y = (((uint16_t)buff[4] & 0x0F) << 8) | (uint16_t)buff[5];
-            uint16_t pointX;
-            uint16_t pointY;
-            if (s_disp_cfg.touch_swap_xy) {
-                if (raw_x > s_disp_cfg.v_res) raw_x = s_disp_cfg.v_res;
-                if (raw_y > s_disp_cfg.h_res) raw_y = s_disp_cfg.h_res;
-                pointX = raw_y;
-                pointY = s_disp_cfg.touch_invert_y ? (uint16_t)(s_disp_cfg.v_res - raw_x) : raw_x;
-            } else {
-                pointX = raw_x;
-                pointY = s_disp_cfg.touch_invert_y
-                             ? (raw_y > s_disp_cfg.v_res ? 0U : (uint16_t)(s_disp_cfg.v_res - raw_y))
-                             : raw_y;
-            }
-            if (pointX >= s_disp_cfg.h_res) pointX = s_disp_cfg.h_res - 1U;
-            if (pointY >= s_disp_cfg.v_res) pointY = s_disp_cfg.v_res - 1U;
-            last_x = (int16_t)pointX;
-            last_y = (int16_t)pointY;
-            indevData->point.x = last_x;
-            indevData->point.y = last_y;
-            indevData->state   = LV_INDEV_STATE_PRESSED;
-            s_last_user_activity_ms = now_ms;
-
-            if (touch_log_enabled && s_disp_cfg.log_printf_cb != NULL) {
-                if (prev_state != LV_INDEV_STATE_PRESSED) {
-                    s_disp_cfg.log_printf_cb("[TOUCH DOWN] (%d, %d) | buf: %02X %02X %02X %02X %02X %02X | evt:%u pts:%u\n",
-                                             last_x, last_y, buff[0], buff[1], buff[2], buff[3], buff[4], buff[5],
-                                             event_flag, buff[1]);
-                    last_log_ms = now_ms;
-                } else if (now_ms - last_log_ms >= 250) {
-                    s_disp_cfg.log_printf_cb("[TOUCH HELD] (%d, %d) | buf: %02X %02X %02X %02X | pts:%u\n",
-                                             last_x, last_y, buff[0], buff[1], buff[2], buff[3], buff[1]);
-                    last_log_ms = now_ms;
+            uint16_t max_raw_x = s_disp_cfg.touch_swap_xy ? s_disp_cfg.v_res : s_disp_cfg.h_res;
+            uint16_t max_raw_y = s_disp_cfg.touch_swap_xy ? s_disp_cfg.h_res : s_disp_cfg.v_res;
+            bool coords_valid = (raw_x <= (uint16_t)(max_raw_x + 32U)) && (raw_y <= (uint16_t)(max_raw_y + 32U));
+            if (!coords_valid) {
+                if (touch_log_enabled && s_disp_cfg.log_printf_cb != NULL) {
+                    s_disp_cfg.log_printf_cb("[TOUCH REJECTED: OOB] raw=(%u,%u) buf: %02X %02X %02X %02X %02X %02X\n",
+                                             (unsigned)raw_x, (unsigned)raw_y,
+                                             buff[0], buff[1], buff[2], buff[3], buff[4], buff[5]);
                 }
+            } else {
+                uint16_t pointX;
+                uint16_t pointY;
+                if (s_disp_cfg.touch_swap_xy) {
+                    if (raw_x > s_disp_cfg.v_res) raw_x = s_disp_cfg.v_res;
+                    if (raw_y > s_disp_cfg.h_res) raw_y = s_disp_cfg.h_res;
+                    pointX = raw_y;
+                    pointY = s_disp_cfg.touch_invert_y ? (uint16_t)(s_disp_cfg.v_res - raw_x) : raw_x;
+                } else {
+                    pointX = raw_x;
+                    pointY = s_disp_cfg.touch_invert_y
+                                 ? (raw_y > s_disp_cfg.v_res ? 0U : (uint16_t)(s_disp_cfg.v_res - raw_y))
+                                 : raw_y;
+                }
+                if (pointX >= s_disp_cfg.h_res) pointX = s_disp_cfg.h_res - 1U;
+                if (pointY >= s_disp_cfg.v_res) pointY = s_disp_cfg.v_res - 1U;
+
+                if (press_streak < 255U) {
+                    press_streak++;
+                }
+                if (prev_state != LV_INDEV_STATE_PRESSED && press_streak < 2U) {
+                    if (touch_log_enabled && s_disp_cfg.log_printf_cb != NULL) {
+                        s_disp_cfg.log_printf_cb("[TOUCH DEBOUNCE] (%u, %u) | buf: %02X %02X %02X %02X %02X %02X | evt:%u pts:%u\n",
+                                                 (unsigned)pointX, (unsigned)pointY,
+                                                 buff[0], buff[1], buff[2], buff[3], buff[4], buff[5],
+                                                 event_flag, buff[1]);
+                    }
+                    indevData->point.x = last_x;
+                    indevData->point.y = last_y;
+                    indevData->state   = LV_INDEV_STATE_RELEASED;
+                    return;
+                }
+
+                last_x = (int16_t)pointX;
+                last_y = (int16_t)pointY;
+                indevData->point.x = last_x;
+                indevData->point.y = last_y;
+                indevData->state   = LV_INDEV_STATE_PRESSED;
+                s_last_user_activity_ms = now_ms;
+
+                if (touch_log_enabled && s_disp_cfg.log_printf_cb != NULL) {
+                    if (prev_state != LV_INDEV_STATE_PRESSED) {
+                        s_disp_cfg.log_printf_cb("[TOUCH DOWN] (%d, %d) | buf: %02X %02X %02X %02X %02X %02X | evt:%u pts:%u\n",
+                                                 last_x, last_y, buff[0], buff[1], buff[2], buff[3], buff[4], buff[5],
+                                                 event_flag, buff[1]);
+                        last_log_ms = now_ms;
+                    } else if (now_ms - last_log_ms >= 250) {
+                        s_disp_cfg.log_printf_cb("[TOUCH HELD] (%d, %d) | buf: %02X %02X %02X %02X | pts:%u\n",
+                                                 last_x, last_y, buff[0], buff[1], buff[2], buff[3], buff[1]);
+                        last_log_ms = now_ms;
+                    }
+                }
+                prev_state = LV_INDEV_STATE_PRESSED;
+                return;
             }
-            prev_state = LV_INDEV_STATE_PRESSED;
-            return;
         } else if (!corrupt_sentinel && buff[1] >= 1 && buff[0] == 0xFF && touch_log_enabled && s_disp_cfg.log_printf_cb != NULL) {
             s_disp_cfg.log_printf_cb("[TOUCH REJECTED: buff[0]==0xFF] pts=%u evt=%u\n", buff[1], event_flag);
         }
@@ -270,6 +302,11 @@ static void TouchInputReadCallback(lv_indev_t *indev, lv_indev_data_t *indevData
             backoff_until_ms = (uint32_t)(esp_timer_get_time() / 1000ULL) + 250U;
         }
     }
+
+    if (press_streak == 1U && touch_log_enabled && s_disp_cfg.log_printf_cb != NULL) {
+        s_disp_cfg.log_printf_cb("[TOUCH GLITCH] Dropped 1-frame spike\n");
+    }
+    press_streak = 0U;
 
     // Always preserve last_x / last_y on release so LVGL 9 recognizes swipes and clicks
     indevData->point.x = last_x;

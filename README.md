@@ -2,7 +2,7 @@
 
 Shared ESP32-S3 BSP, resilient dual-bus I2C recovery, display, audio, storage, web portal, sensor drivers, and 9-DOF AHRS math core for Waveshare ESP32-S3 field instruments.
 
-## Included Modules (v1.3.2)
+## Included Modules (v1.3.3)
 - `boards/`: Declarative board pin/bus descriptors (`FicBoardProfile_t`) with presets for Waveshare ESP32-S3-Touch-LCD-3.5B (`waveshare_s3_35b.h`), Waveshare ESP32-S3-Touch-LCD-3.49 v3 (`waveshare_s3_349_v3.h`), and Waveshare ESP32-S3-Touch-LCD-2.8B (`waveshare_s3_28b.h`).
 - `bus/`: Parameterized ESP-IDF `i2c_master` BSP (`fic_i2c_bsp.h`) with FreeRTOS recursive locks, 18-clock open-drain GPIO bus clear, `0x61`/`0x71` sentinel detection, two-tier runtime bus recovery, and bus lifecycle hooks across `I2C_NUM_0` and `I2C_NUM_1`.
 - `io/`: `esp_io_expander` + `esp_io_expander_tca9554` wired to `fic_i2c_bsp` bus locks and reattach hooks.
@@ -21,7 +21,7 @@ Shared ESP32-S3 BSP, resilient dual-bus I2C recovery, display, audio, storage, w
   - `fic_core_log.h`: Hardened `32 KB` PSRAM console + SD logger with task-scoped re-entrancy (`s_io_owner_task`) and zero `#define Serial` hijack.
   - `fic_settings_json.h`: Atomic JSON persistence (`.tmp` + read-back verify + `.bak` + `rename()`) and recovery loader.
 - `diag/`: Generalized observability, logging & remote-control engine:
-  - `fic_log_format.h` / `fic_log_ctrl.h`: 10-field `FICLOG L1` (`|` -> `;` -> `,`) UTC formatter, two-stage early-boot `BOOT+...` -> `BOOT_SYNC` anchor, category/level/TTL filtering, `FIC_LOG_RL` rate-limiter, `32 KB` PSRAM history ring (`LOGDUMP`), permanent `/logs/lifecycle.log`, `2 MB x 20` SD rotation + `< 64 MB` guard, `> 75%` priority backpressure, and automatic secret redaction.
+  - `fic_log_format.h` / `fic_log_ctrl.h`: 10-field `FICLOG L1` (`|` -> `;` -> `,`) UTC formatter, two-stage early-boot `BOOT+...` -> `BOOT_SYNC` anchor, category/level/TTL filtering, `FIC_LOG_RL` rate-limiter, `32 KB` PSRAM history ring (`LOGDUMP`), permanent `/logs/lifecycle.txt`, `2 MB x 20` SD rotation + `< 64 MB` guard, `> 75%` priority backpressure, and automatic secret redaction.
   - `fic_device_life.h`: Three-layer Birth & Life Record (read-only factory eFuse MAC `device_id`, wear-leveled `NVS`, RGB-safe `RTC_NOINIT_ATTR` crash breadcrumb).
   - `fic_cmd_router.h` / `fic_ui_sim.h` / `fic_stat_agg.h`: Flash-resident command dispatcher, online `Welford` KPI aggregator, logical UI actions, and virtual touch/swipe injection over Serial & `settings.json`-gated HTTP (`/api/health`, `/api/cmd`).
 - `ble/`:

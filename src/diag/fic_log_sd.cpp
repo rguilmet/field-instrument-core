@@ -14,6 +14,7 @@
 #define FIC_SD_MIN_FREE_MB       64ULL
 
 static File s_session_file;
+static bool s_sd_dirty_unflushed = false;
 
 static void build_child_path(const char *dir_path, const char *entry_name, char *out, size_t out_sz)
 {
@@ -105,8 +106,9 @@ static bool open_next_session_file_locked(fs::FS *fs)
         s_session_file.flush();
         s_session_file.close();
     }
+    s_sd_dirty_unflushed = false;
     snprintf(g_fic_log_shared.active_file, sizeof(g_fic_log_shared.active_file),
-             "%s/session_%s.log", g_fic_log_shared.logs_dir, ts_tag);
+             "%s/session_%s.txt", g_fic_log_shared.logs_dir, ts_tag);
     s_session_file = fs->open(g_fic_log_shared.active_file, FILE_WRITE);
     if (!s_session_file) {
         g_fic_log_shared.active_file[0] = '\0';
@@ -122,7 +124,7 @@ static void append_lifecycle_records_locked(fs::FS *fs)
         return;
     }
     char path[48];
-    snprintf(path, sizeof(path), "%s/lifecycle.log", g_fic_log_shared.logs_dir);
+    snprintf(path, sizeof(path), "%s/lifecycle.txt", g_fic_log_shared.logs_dir);
     g_fic_log_shared.io_owner_task = xTaskGetCurrentTaskHandle();
     File lf = fs->open(path, FILE_APPEND);
     if (lf) {
@@ -154,7 +156,6 @@ static void drain_sd_ring_locked(fs::FS *fs, bool force_sync)
     }
     const uint32_t t0 = millis();
     uint8_t chunk[1024];
-    bool wrote_any = false;
 
     for (;;) {
         size_t n = 0U;
@@ -172,7 +173,7 @@ static void drain_sd_ring_locked(fs::FS *fs, bool force_sync)
         s_session_file.write(chunk, n);
         g_fic_log_shared.io_owner_task = NULL;
         g_fic_log_shared.bytes_logged += (uint32_t)n;
-        wrote_any = true;
+        s_sd_dirty_unflushed = true;
 
         if (g_fic_log_shared.bytes_logged >= FIC_SD_MAX_SESSION_BYTES) {
             g_fic_log_shared.io_owner_task = xTaskGetCurrentTaskHandle();
@@ -187,13 +188,14 @@ static void drain_sd_ring_locked(fs::FS *fs, bool force_sync)
     }
 
     const uint32_t now = millis();
-    if (force_sync || (wrote_any && (now - g_fic_log_shared.last_sd_flush_ms) >= g_fic_log_shared.flush_ms)) {
+    if (force_sync || (s_sd_dirty_unflushed && (now - g_fic_log_shared.last_sd_flush_ms) >= g_fic_log_shared.flush_ms)) {
         g_fic_log_shared.last_sd_flush_ms = now;
         if (s_session_file) {
             g_fic_log_shared.io_owner_task = xTaskGetCurrentTaskHandle();
             s_session_file.flush();
             g_fic_log_shared.io_owner_task = NULL;
         }
+        s_sd_dirty_unflushed = false;
     }
 
     append_lifecycle_records_locked(fs);
@@ -240,6 +242,7 @@ extern "C" bool fic_log_ctrl_activate_sd(const char *logs_dir)
 
     g_fic_log_shared.sd_active         = true;
     g_fic_log_shared.sd_paused_space   = false;
+    s_sd_dirty_unflushed               = false;
     g_fic_log_shared.last_sd_flush_ms  = millis();
     g_fic_log_shared.last_space_chk_ms = g_fic_log_shared.last_sd_flush_ms;
     drain_sd_ring_locked(pri->fs, true);
@@ -269,6 +272,7 @@ extern "C" void fic_log_ctrl_deactivate_sd(void)
         }
         g_fic_log_shared.io_owner_task = NULL;
         g_fic_log_shared.sd_active = false;
+        s_sd_dirty_unflushed = false;
         fic_fs_unlock();
     }
     xSemaphoreGive(g_fic_log_shared.file_mux);
@@ -280,22 +284,12 @@ extern "C" void fic_log_ctrl_flush(void)
         return;
     }
     const uint32_t now = millis();
-    if ((now - g_fic_log_shared.last_space_chk_ms) >= 15000U) {
-        g_fic_log_shared.last_space_chk_ms = now;
-        if (!check_sd_space_ok()) {
-            fic_log_ctrl_deactivate_sd();
-            g_fic_log_shared.sd_paused_space = true;
-            FIC_LOG_FLT(FIC_LVL_ERR, FIC_CAT_STOR,
-                        "action=SD_LOG_PAUSE;reason=LOW_SPACE;min_mb=%llu",
-                        (unsigned long long)FIC_SD_MIN_FREE_MB);
-            return;
-        }
-    }
-
     const bool has_data = !fic_ring_buf_is_empty(&g_fic_log_shared.sd_ring) ||
                           (g_fic_log_shared.life_mem && !fic_ring_buf_is_empty(&g_fic_log_shared.life_ring));
-    const bool needs_sync = ((now - g_fic_log_shared.last_sd_flush_ms) >= g_fic_log_shared.flush_ms);
-    if (!has_data && !needs_sync) {
+    const bool needs_sync = s_sd_dirty_unflushed &&
+                            ((now - g_fic_log_shared.last_sd_flush_ms) >= g_fic_log_shared.flush_ms);
+    const bool needs_space_chk = ((now - g_fic_log_shared.last_space_chk_ms) >= 15000U);
+    if (!has_data && !needs_sync && !needs_space_chk) {
         return;
     }
 
@@ -311,9 +305,36 @@ extern "C" void fic_log_ctrl_flush(void)
         xSemaphoreGive(g_fic_log_shared.file_mux);
         return;
     }
-    if (g_fic_log_shared.sd_active) {
+
+    bool low_space = false;
+    if (needs_space_chk) {
+        g_fic_log_shared.last_space_chk_ms = now;
+        if (!check_sd_space_ok()) {
+            low_space = true;
+            if (g_fic_log_shared.sd_active) {
+                drain_sd_ring_locked(pri->fs, true);
+                g_fic_log_shared.io_owner_task = xTaskGetCurrentTaskHandle();
+                if (s_session_file) {
+                    s_session_file.flush();
+                    s_session_file.close();
+                }
+                g_fic_log_shared.io_owner_task = NULL;
+                g_fic_log_shared.sd_active = false;
+            }
+            g_fic_log_shared.sd_paused_space = true;
+            s_sd_dirty_unflushed = false;
+        }
+    }
+
+    if (!low_space && g_fic_log_shared.sd_active && (has_data || needs_sync)) {
         drain_sd_ring_locked(pri->fs, false);
     }
     fic_fs_unlock();
     xSemaphoreGive(g_fic_log_shared.file_mux);
+
+    if (low_space) {
+        FIC_LOG_FLT(FIC_LVL_ERR, FIC_CAT_STOR,
+                    "action=SD_LOG_PAUSE;reason=LOW_SPACE;min_mb=%llu",
+                    (unsigned long long)FIC_SD_MIN_FREE_MB);
+    }
 }

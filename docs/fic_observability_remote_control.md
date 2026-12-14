@@ -5,10 +5,10 @@
 
 | Component / Instrument | Current Status | Version | Notes |
 | :--- | :--- | :--- | :--- |
-| `Field_Instrument_Core` | **Released** | `v1.3.2` | PSRAM scratch logging, single-pass redact, duplicate-route guard, `fic_fs_get_space_bytes` |
+| `Field_Instrument_Core` | **Released** | `v1.3.3` | `.txt` SD session/lifecycle logs, console ring decoupling, touch OOB + 2-poll glitch filter |
 | `Differential_Pressure_Meter` | **Verified Pilot (`COM5`)** | `v0.2.1` | Live Serial + Wi-Fi STA/NTP/Portal + `REM` pill/border verified |
 | `RTK_Rover` | **Verified (`COM3`)** | `v0.15.2` | Plan 4 complete; Serial + Wi-Fi `/api/health` + BLE + `/sdcard` VFS verified |
-| `Magnetic_Field_Scanner` | **Verified (`COM7`)** | `v6.1.0` | Plan 1 complete; Serial + `UI` sim + `SHOT` + `60 s` `AGG` + `/sdcard` VFS verified |
+| `Magnetic_Field_Scanner` | **Verified (`COM7`)** | `v6.1.1` | Serial + `UI` sim + `TOUCHDBG` + `SHOT` + `60 s` `AGG` + `/sdcard` VFS verified |
 
 ---
 
@@ -18,7 +18,7 @@ All consumer instruments share one lightweight, transport-agnostic observability
 
 | Data Class | Record Types | Retention & Storage Behavior | Examples |
 | :--- | :--- | :--- | :--- |
-| **Structured Logs** | `HDR`, `LIFE`, `FLT`, `EVT`, `CMD`, `DBG`, `RAW` | `32 KB` PSRAM history ring (`LOGDUMP`) + rotating SD session logs (`2 MB x 20`) + permanent `/logs/lifecycle.log` for `LIFE` & severe `FLT`. | Boot sync, FW upgrades, fault/recovery events, remote commands |
+| **Structured Logs** | `HDR`, `LIFE`, `FLT`, `EVT`, `CMD`, `DBG`, `RAW` | `32 KB` PSRAM history ring (`LOGDUMP`) + rotating SD session logs (`2 MB x 20`, `.txt`) + permanent `/logs/lifecycle.txt` for `LIFE` & severe `FLT`. | Boot sync, FW upgrades, fault/recovery events, remote commands |
 | **Aggregated KPIs** | `AGG` | Online `FicStatAgg_t` summaries (`min`, `max`, `mean`, `stddev`, `count`) emitted periodically (e.g. every `60 s`). | Pressure window stats, DRAM0 min/free, I2C error deltas |
 | **Transient Live Streams** | N/A (UI / CSV / Stream) | Never dumped raw at `>= 10 Hz` into system diagnostic logs. | Live sensor UI updates, user-initiated measurement CSVs, NMEA/IMU telemetry |
 
@@ -31,7 +31,7 @@ All consumer instruments share one lightweight, transport-agnostic observability
 3. **Self-Contained Offset on Every Log Record:** Every `FICLOG L1` line carries `utcOff` as an explicit field (`-300`, `0`, or `UNK` before settings load) so any excerpt can be converted to local time accurately across DST transitions without external metadata lookups.
 4. **Two-Stage Boot Logging & Retroactive UTC Reconstruction:**
    - Stage 1 (`fic_log_ctrl_early_init()` at line 1 of `setup()`): buffers `L1` records in PSRAM before I2C, RTC, SD, or `settings.json` exist using `ts_utc = BOOT+SSSSS.mmms` and `utcOff = UNK`.
-   - Stage 2 (`fic_log_ctrl_note_clock_sync()` + `fic_log_ctrl_activate_sd()`): after RTC/NTP/GNSS sync and SD mount, drains all buffered `BOOT+...` records into `/logs/session_<ts>.log` and emits an `HDR` `BOOT_SYNC` anchor carrying both `ts_utc` and `up_ms`, allowing playback tools (`fic_debug_cli.py parse-log`) to compute exact UTC timestamps retroactively for early-boot records.
+   - Stage 2 (`fic_log_ctrl_note_clock_sync()` + `fic_log_ctrl_activate_sd()`): after RTC/NTP/GNSS sync and SD mount, drains all buffered `BOOT+...` records into `/logs/session_<ts>.txt` and emits an `HDR` `BOOT_SYNC` anchor carrying both `ts_utc` and `up_ms`, allowing playback tools (`fic_debug_cli.py parse-log`) to compute exact UTC timestamps retroactively for early-boot records.
 
 ---
 
@@ -76,14 +76,14 @@ Released key names keep permanent semantic meaning (add new keys or deprecate ol
 1. **Read-Only Factory Identity:** Uses `esp_efuse_mac_get_default()` (`EFUSE_BLK1` 48-bit MAC, strictly read-only) formatted as uppercase 12-hex `device_id`.
 2. **Wear-Leveled NVS Ledger (`"fic_life"`, `~96 B`):** Tracks `first_boot_utc`, `boot_count`, `abnormal_reset_count`, `total_uptime_min`, `fw_update_count`, `last_fw_ver`, `cal_count`, `last_cal_utc`, `i2c_present_mask`, `total_faults`, `total_shots`, `total_recs`.
 3. **RGB-Safe `RTC_NOINIT_ATTR` Breadcrumb (`~64 B`):** Updates `session_uptime_s`, `last_tile`, `min_dram_free`, and `last_phase` strictly in RAM while the display runs (`fic_device_life_set_defer_nvs(true)` is mandatory on RGB LCD boards such as Waveshare 2.8B and recommended on QSPI boards during high-rate acquisition/audio to avoid NVS SPI Flash stalls). Rolls into NVS cleanly at boot before display init, on calibration/settings save, or on clean `REBOOT`. Consumers MUST call `fic_device_life_note_phase("RUN")` at the end of `setup()` (plus transient tags such as `"WIFI"` or `"SHOT"`) and `fic_device_life_note_tile(tile_idx)` whenever the active tile changes so crash breadcrumbs report exact active phase and tile.
-4. **Never-Pruned `/logs/lifecycle.log`:** `LIFE` records (firmware updates, hardware presence changes, calibrations, abnormal resets) append to `/logs/lifecycle.log` on MicroSD independently of rotating session logs.
+4. **Never-Pruned `/logs/lifecycle.txt`:** `LIFE` records (firmware updates, hardware presence changes, calibrations, abnormal resets) append to `/logs/lifecycle.txt` on MicroSD independently of rotating session logs.
 
 ---
 
 ## 5. Logging Policy, Backpressure & Storage Protection
 
 * **No Continuous `FFat` File Logging:** Diagnostic session/lifecycle file logs write **only to MicroSD** (`SD_MMC`/`SD`). Internal SPI Flash `FFat` is reserved for settings recovery, portal fallback, and explicit user-triggered screenshots.
-* **Rotation & Space Guard:** Active session logs rotate at `2 MB`, retain at most `20` session files (`session_*.log`), and pause automatically if SD free space falls below `64 MB` (emitting one `FLT` alert).
+* **Rotation & Space Guard:** Active session logs rotate at `2 MB`, retain at most `20` session files (`session_*.txt`), and pause automatically if SD free space falls below `64 MB` (emitting one `FLT` alert).
 * **Priority Backpressure:** If PSRAM SD ring fill exceeds `75%`, `DBG` and `RAW` records are shed first (`dropped_dbg` incremented in `HEALTH`), preserving `LIFE`, `FLT`, `EVT`, `AGG`, and `CMD`.
 * **Auto-Expiring Debug Leases:** Raising serial or SD log level above `INFO` (`DBG`/`TRACE`) sets a `ttl_s` timer (default `300 s`) that automatically reverts to `INFO` on expiry.
 * **Rate Limiting:** Hot error paths use `FIC_LOG_RL(min_ms, ...)` so repeated faults emit once per window with `;suppressed=N`.
