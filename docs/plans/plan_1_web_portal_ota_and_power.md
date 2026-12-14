@@ -1,13 +1,13 @@
 # Plan 1: Field_Instrument_Core v1.4.0 Web Portal v2, Browser Wi-Fi OTA, mDNS & Per-Project Power Upgrades
 
 > [!NOTE]
-> **Status:** PROPOSED (Awaiting User Approval)  
+> **Status:** COMPLETE (`2026-12-14`)  
 > **Document Version:** `1.0.0`  
-> **Target Releases:**  
-> - `Field_Instrument_Core`: `v1.3.3 -> v1.4.0`  
-> - `Magnetic_Field_Scanner`: `v6.1.1 -> v6.2.0` (Pilot, `COM7`)  
-> - `RTK_Rover`: `v0.15.2 -> v0.16.0` (absorbs `FIC v1.3.3` `.txt` logs + configurable `AXP2101` charge current + Web Portal v2 / Wi-Fi OTA)  
-> - `Differential_Pressure_Meter`: `v0.2.2 -> v0.3.0` (absorbs `FIC v1.3.3` `.txt` logs + Web Portal v2 / Wi-Fi OTA)  
+> **Released Targets:**  
+> - `Field_Instrument_Core`: `v1.4.0` (commit `009e8ee`)  
+> - `Magnetic_Field_Scanner`: `v6.2.0` (Pilot, `COM7` + `http://mfs.local/`, commit `3338ad3`)  
+> - `RTK_Rover`: `v0.16.0` (`COM3` + `http://rtk.local/`, `FIC v1.4.0`, `.txt` logs, `axp_charge_ma`, Web Portal v2 + Wi-Fi OTA)  
+> - `Differential_Pressure_Meter`: `v0.3.0` (`COM5` + `http://dpm.local/`, `FIC v1.4.0`, `.txt` logs, shared `fic_battery_adc`, Web Portal v2 + Wi-Fi OTA)  
 > **Core Specification:** [`../fic_observability_remote_control.md`](../fic_observability_remote_control.md)  
 > **Reference Plan Style:** [`../../../RTK_Rover/docs/plans/plan_4_fic_observability_and_remote_control.md`](../../../RTK_Rover/docs/plans/plan_4_fic_observability_and_remote_control.md)
 

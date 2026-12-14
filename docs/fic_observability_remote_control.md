@@ -5,10 +5,10 @@
 
 | Component / Instrument | Current Status | Version | Notes |
 | :--- | :--- | :--- | :--- |
-| `Field_Instrument_Core` | **Released** | `v1.4.0` | Web Portal v2 `PROGMEM` SPA, batch delete, `GET /api/info` & `/api/logs`, streaming `POST /api/ota` (`FIC_OTA_TAG`), `ESPmDNS`, `fic_ota_push.py` |
-| `Differential_Pressure_Meter` | **Verified Pilot (`COM5`)** | `v0.2.1` | Live Serial + Wi-Fi STA/NTP/Portal + `REM` pill/border verified |
-| `RTK_Rover` | **Verified (`COM3`)** | `v0.15.2` | Plan 4 complete; Serial + Wi-Fi `/api/health` + BLE + `/sdcard` VFS verified |
-| `Magnetic_Field_Scanner` | **Verified (`COM7`)** | `v6.1.1` | Serial + `UI` sim + `TOUCHDBG` + `SHOT` + `60 s` `AGG` + `/sdcard` VFS verified |
+| `Field_Instrument_Core` | **Released** | `v1.4.0` | Web Portal v2 `PROGMEM` SPA, batch delete, `GET /api/info` & `/api/logs`, streaming `POST /api/ota` (`FIC_OTA_TAG`), `ESPmDNS`, `.txt` `FICLOG L1` logs, `fic_axp2101` charge current, `fic_battery_adc`, `fic_ota_push.py` |
+| `Magnetic_Field_Scanner` | **Verified Pilot (`COM7`)** | `v6.2.0` | Live `mfs.local` Web Portal v2 + batch delete + dual-layer Wi-Fi OTA (`abn_n=0`) + calibrated `fic_battery_adc` + `.txt` logs verified |
+| `RTK_Rover` | **Verified (`COM3`)** | `v0.16.0` | Live `rtk.local` Web Portal v2 (`ota_ready=true`) + `axp_charge_ma` (`REG 0x62`) + `.txt` logs verified |
+| `Differential_Pressure_Meter` | **Verified (`COM5`)** | `v0.3.0` | Live `dpm.local` Web Portal v2 (`ota_ready=true`) + shared `fic_battery_adc` + `.txt` logs verified |
 
 ---
 
