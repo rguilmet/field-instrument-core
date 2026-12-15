@@ -2,7 +2,7 @@
 
 > [!NOTE]
 > **Status:** IN PROGRESS (3A COMPLETE; 3B -> 3D PLANNED)  
-> **Document Version:** `1.1.0`  
+> **Document Version:** `1.1.1`  
 > **Last Updated:** `2026-12-15`  
 > **Scope:** `Field_Instrument_Core`, `Field_Instrument_Reference`, `RTK_Rover` (+ `RTKBase` Raspberry Pi Linux LoRa daemon), `Magnetic_Field_Scanner`, `Differential_Pressure_Meter`, `RTK-Rover-Mobile` (`fic-ble-sdk`), `space-weather-monitor`, global Antigravity plugin (`<USER_HOME>/.gemini/config/plugins/rguilmet-engineering/`), and `engineering-blueprint`.  
 > **Related Plans:** [`plan_1_web_portal_ota_and_power.md`](plan_1_web_portal_ota_and_power.md) (`COMPLETE`) | [`plan_2_repo_alignment_and_template.md`](plan_2_repo_alignment_and_template.md) (`COMPLETE`)
@@ -152,7 +152,9 @@ Create a dedicated, version-controlled **`<DEV_ROOT>/engineering-blueprint`** re
 
 ---
 
-## 5. Session #1 Ready-to-Paste Kickoff Prompt (Sub-Plan 3A)
+## 5. Ready-to-Paste Session Kickoff Prompts (Sub-Plans 3A -> 3D)
+
+### Session #1 (Sub-Plan 3A -- COMPLETE)
 
 Open a new conversation in `<ARDUINO_SKETCHBOOK>` with **`Orchestrator Neon (High)`** selected and paste:
 
@@ -162,4 +164,40 @@ Read libraries/Field_Instrument_Core/docs/plans/plan_3_ecosystem_engineering_roa
 2. Add persistent per-sketch --build-path under C:\ArduinoBuildCache\sketches\<Label> (and give me the exact PowerShell command to exclude C:\ArduinoBuildCache and Arduino15 esp32 tools in Windows Defender).
 3. Add Git path-filtered smart compile skipping (skip arduino-cli compile when zero .ino/.c/.cpp/.h/.hpp/lv_conf.h/partitions.csv/library.properties files changed unless -Force is passed, while always running check_secrets.py and run_tests.py) and default -Jobs 2.
 4. Benchmark doc-only skip, warm cached build, and cross-sketch cache hit rate, then commit and push Field_Instrument_Core.
+```
+
+### Session #2 (Sub-Plan 3B -- Global Plugin & Cloud Secret Gate)
+
+Open a new conversation in `<ARDUINO_SKETCHBOOK>` with **`Orchestrator Neon (High)`** (or **`Orchestrator Carbon (High)`**) selected and paste:
+
+```text
+Read libraries/Field_Instrument_Core/docs/plans/plan_3_ecosystem_engineering_roadmap.md and execute Sub-Plan 3B (Global Engineering Plugin, Generalized Skills & Cloud/IoT check_secrets.py v2.0.0) to pass Gate R2:
+1. Author the global personal Antigravity plugin under <USER_HOME>/.gemini/config/plugins/rguilmet-engineering/ (plugin.json, slim ~2-3 KB universal rules/AGENTS.md, and progressive-disclosure skills: eng-session-handoff, eng-project-bootstrap, fic-firmware-release, fic-bench-triage, cad-enclosure-pipeline, plus agy-session-metrics).
+2. Decouple sketchbook rules: trim AGENTS.md at the Arduino sketchbook root to shared Field_Instrument_Core / ESP32-S3 invariants only and remove any global import of RTK_Rover/GEMINI.md so RTK_Rover-specific constraints apply strictly inside RTK_Rover/.
+3. Upgrade canonical check_secrets.py to v2.0.0 in Field_Instrument_Core (extras/project_template/scripts/check_secrets.py and scripts/check_secrets.py) covering GCP/Firebase, Cloudflare, Azure, AWS, and Linux SBC / IoT edge (SSH private keys, .env*, /etc/default/*, MQTT/NTRIP/Bearer tokens, private IP/hostname leaks), with expanded unit tests in extras/unit_tests/run_tests.py.
+4. Verify Gate R2 (run ci_compile_all.ps1 -Target All, verify plugin discovery/rule decoupling, confirm check_secrets.py v2.0.0 unit tests pass), update plan_3_ecosystem_engineering_roadmap.md (mark 3B COMPLETE and Gate R2 PASS), then commit and push Field_Instrument_Core.
+```
+
+### Session #3 (Sub-Plan 3C -- Cyber-Physical, Cloud & OSS Playbook)
+
+Open a new conversation in `<DEV_ROOT>` with **`Orchestrator Carbon (High)`** selected (optional `/grill-me` kickoff to finalize license and architecture edge cases) and paste:
+
+```text
+Read <ARDUINO_SKETCHBOOK>/libraries/Field_Instrument_Core/docs/plans/plan_3_ecosystem_engineering_roadmap.md and execute Sub-Plan 3C (Cyber-Physical, Cloud & Open-Source Engineering Playbook: engineering-blueprint) to pass Gate R3:
+1. Initialize the version-controlled <DEV_ROOT>/engineering-blueprint repository with multi-domain style guides (Embedded C/C++17 ESP32-S3/FreeRTOS/LVGL, Linux SBC systemd daemon, Python 3 tooling, Mobile Kotlin/Compose/BLE, Web/Cloud TypeScript/Vite, and Electrical/Mechanical co-design).
+2. Document the reusable design pattern toolbox (FICLOG L1 + device_life, dual-transport command router + fic_ui_sim + REM consent indicator, lock-free cross-core handshakes, dual-layer FIC_APP_TAG + signed WAN OTA, and FICP binary framing).
+3. Author the IoT-to-Cloud Zero-Trust & FinOps Cybersecurity Architecture guide and the Open-Source Licensing & Creator Recognition templates (MIT/Apache-2.0/GPLv3 software rubric, CC-BY-4.0 / CERN-OHL for CAD & docs, CITATION.cff, and Third-Party Vendor Reference Cache Notice).
+4. Create all 4 clean starter scaffolds (Embedded Firmware, Linux SBC systemd Daemon, Android Companion, Web/Cloud App), run check_secrets.py v2.0.0 ([PASS] 100% CLEAN), verify Gate R3, update plan_3_ecosystem_engineering_roadmap.md (mark 3C COMPLETE and Gate R3 PASS), and commit/push.
+```
+
+### Session #4 (Sub-Plan 3D -- Portfolio Rollout & Open-Source Hygiene)
+
+Open a new conversation in `<ARDUINO_SKETCHBOOK>` with **`Orchestrator Neon (Medium)`** (or **`Orchestrator Neon (High)`**) selected and paste:
+
+```text
+Read libraries/Field_Instrument_Core/docs/plans/plan_3_ecosystem_engineering_roadmap.md and execute Sub-Plan 3D (Portfolio Rollout & Open-Source Hygiene) to pass Gate R4:
+1. Sync check_secrets.py v2.0.0 and active .git/hooks/pre-push hooks across Field_Instrument_Core, RTK_Rover, Magnetic_Field_Scanner, Differential_Pressure_Meter, RTK-Rover-Mobile, space-weather-monitor, and Field_Instrument_Reference.
+2. Add missing LICENSE and CITATION.cff to RTK-Rover-Mobile, plus CITATION.cff and dual software / CAD-doc (CC-BY-4.0) attribution notes across all public instrument repos.
+3. Update Field_Instrument_Reference LICENSE / README.md with the explicit Third-Party Vendor Copyright & Interoperability Reference Notice, and verify zero duplicate vendor PDFs remain tracked inside RTK_Rover/docs/.
+4. Align space-weather-monitor and RTKBase deployment docs/scripts (e220_pacer.py --self-test & stage2_bench_verify.py --self-test) onto the global plugin & engineering-blueprint standards, generate saved Multi-Root .code-workspace manifests (RTK-System.code-workspace), verify Gate R4 across every public repo, mark Plan 3 COMPLETE, and commit/push.
 ```
