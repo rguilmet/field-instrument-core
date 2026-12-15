@@ -1,8 +1,8 @@
 # Plan 3: Cyber-Physical, Cloud, Open-Source & Build Acceleration Roadmap
 
 > [!NOTE]
-> **Status:** PLANNED (Multi-Session Master Roadmap: Sub-Plans 3A -> 3D)  
-> **Document Version:** `1.0.0`  
+> **Status:** IN PROGRESS (3A COMPLETE; 3B -> 3D PLANNED)  
+> **Document Version:** `1.1.0`  
 > **Last Updated:** `2026-12-15`  
 > **Scope:** `Field_Instrument_Core`, `Field_Instrument_Reference`, `RTK_Rover` (+ `RTKBase` Raspberry Pi Linux LoRa daemon), `Magnetic_Field_Scanner`, `Differential_Pressure_Meter`, `RTK-Rover-Mobile` (`fic-ble-sdk`), `space-weather-monitor`, global Antigravity plugin (`<USER_HOME>/.gemini/config/plugins/rguilmet-engineering/`), and `engineering-blueprint`.  
 > **Related Plans:** [`plan_1_web_portal_ota_and_power.md`](plan_1_web_portal_ota_and_power.md) (`COMPLETE`) | [`plan_2_repo_alignment_and_template.md`](plan_2_repo_alignment_and_template.md) (`COMPLETE`)
@@ -49,18 +49,31 @@ To prevent project-specific rules (`RTK_Rover` `UM982`/`E220`/COGO constraints) 
 
 ## 3. Phased Multi-Session Execution Roadmap (Sub-Plans 3A -> 3D)
 
-### Sub-Plan 3A (Session #1) -- Fast Build & Smart Cross-Project CI (`ci_compile_all.ps1 v2.0`)
+### Sub-Plan 3A (Session #1) -- Fast Build & Smart Cross-Project CI (`ci_compile_all.ps1 v2.0`) -- COMPLETE
 **Model / Effort:** `Orchestrator Neon (High)` | **Escalate (2-strike):** `Orchestrator Carbon` or `Orchestrator Opus`
 
-1. **Compiler Object Cache (`ccache` / `sccache`) + `platform.local.txt`:**
-   - Install `ccache` cleanly and add a non-destructive `platform.local.txt` inside the `esp32 3.3.12` core folder (never overwritten by routine sketch changes) so ~550 shared `LVGL` and `Field_Instrument_Core` `.o` objects reuse content-addressed cache hits across `CoreSmoke_35B`, `RTK_Rover`, `Magnetic_Field_Scanner`, and `Differential_Pressure_Meter`.
+1. **Compiler Object Cache (`ccache` 4.14.4) + `platform.local.txt`:**
+   - Installed `ccache 4.14.4` and created [`extras/tools/setup_esp32_ccache.ps1`](../../extras/tools/setup_esp32_ccache.ps1) (`v1.0.0`) to write a non-destructive `platform.local.txt` inside `%LOCALAPPDATA%\Arduino15\packages\esp32\hardware\esp32\3.3.12\` (`hash_dir=false`, `compression=true`, `compression_level=1`, `max_size=4.0G`, `sloppiness=include_file_mtime,include_file_ctime,locale`).
 2. **Persistent `--build-path` & Windows Defender Exclusions:**
-   - Update [`extras/ci_compile_all.ps1`](../../extras/ci_compile_all.ps1) to pass per-target persistent `--build-path C:\ArduinoBuildCache\sketches\<Label>` instead of ephemeral `%LOCALAPPDATA%\Temp\arduino\sketches` folders, paired with explicit PowerShell Windows Defender exclusion commands for `C:\ArduinoBuildCache` and `Arduino15\packages\esp32\tools`.
-3. **Git Diff Smart Skipping & 2-Stage Funnel:**
-   - Default `-Jobs 2` (safe under the `25 GB` Windows commit limit).
-   - Inspect changed paths vs. `HEAD` / upstream in `ci_compile_all.ps1`: when zero `.ino`, `.c`, `.cpp`, `.h`, `.hpp`, `lv_conf.h`, `partitions.csv`, or `library.properties` files changed (and `-Force` is not set), skip heavy `arduino-cli` builds while continuing to enforce `check_secrets.py`, `run_tests.py`, and `py_compile`.
-   - Standardize the 2-stage development funnel: fast `xtensa-esp32s3-elf-g++ -fsyntax-only` + single-target (`CoreSmoke_35B`) inner loop during active coding, reserving `-Target All` for release sign-off.
-4. **Benchmark & Release:** Measure and record cold build, warm cached build, and doc-only skip timings, then commit and push `Field_Instrument_Core`.
+   - Upgraded [`extras/ci_compile_all.ps1`](../../extras/ci_compile_all.ps1) to `v2.0.0` passing persistent per-target `--build-path C:\ArduinoBuildCache\sketches\<Label>` (`-BuildCacheRoot` configurable), `-Clean`, `-BaseRef`, `-Force`, and `-Jobs 2` default, plus printing the Administrator `Add-MpPreference` Windows Defender exclusion command for `C:\ArduinoBuildCache`, `Arduino15\packages\esp32\tools`, and `Arduino15\packages\esp32\hardware\esp32`.
+3. **Git Diff Smart Skipping & Always-On Fast Gates:**
+   - Inspects working-tree + upstream/`-BaseRef` diffs in `ci_compile_all.ps1`: skips `arduino-cli` compiles when zero `.ino/.c/.cpp/.h/.hpp/.s/lv_conf.h/partitions.csv/library.properties/build_opt.h/sdkconfig` firmware-affecting files changed (unless `-Force`, `-Clean`, or `-ExportDir` is passed), while always running `check_secrets.py`, `run_tests.py`, and `py_compile`.
+   - Standardizes the 2-stage development funnel: fast `xtensa-esp32s3-elf-g++ -fsyntax-only` (`run_tests.py`) + single-target (`-Target Core`) inner loop during active coding, reserving `-Target All -Force` for release sign-off.
+4. **Measured Benchmarks (`i7-6700HQ`, `-Jobs 2`, pre-Defender exclusion):**
+
+| Run Mode | Target | Time (s) | DRAM0 | ccache Stats | Notes |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| Cold (`ccache -C -z`) | `CoreSmoke_35B` | `2373.32` | `59500 B (18%)` | `0/796` (`0%`, miss `796`) | Clean cache & build-path baseline |
+| Cross-sketch (fresh build-path) | `Differential_Pressure_Meter` | `2161.23` | `58480 B (17%)` | `239/816` (`29.3%`, preproc `239`) | ESP32 Core + non-LVGL Core hit cross-sketch |
+| Cross-sketch (fresh build-path) | `Magnetic_Field_Scanner` | `2092.96` | `60496 B (18%)` | `239/807` (`29.6%`, preproc `239`) | Sketch-local `<Sketch>/lv_conf.h` separates LVGL keys |
+| Cross-sketch (fresh build-path) | `RTK_Rover` | `2453.57` | `77436 B (23%)` | `243/833` (`29.2%`, preproc `243`) | `0` warnings; `<= 25%` DRAM0 verified |
+| Clean-dir `ccache`-warm (`-Clean`) | `CoreSmoke_35B` | `1069.47` | `59500 B (18%)` | `794/796` (`99.7%`, direct `794`) | `2.22x` speedup vs cold even pre-Defender exclusion |
+| Incremental warm (`-Target All -Force`) | All `4` targets | `635.61` (`195.6` / `149.13` / `141.24` / `145.22`) | `17%-23%` | `100%` direct hits (`794`, `243`, `239`, `239`) | `~12.1x-16.5x` per-sketch speedup vs cold |
+| Doc-only smart skip (`-Target All`) | `0` compiled, `4` skipped | `3.87` | n/a | n/a | `check_secrets.py` + `run_tests.py` + `py_compile` (`14` files) |
+| Positive trigger (`-Target Core -BaseRef 009e8ee~1`) | `CoreSmoke_35B` | `206.41` | `59500 B (18%)` | `794/794` (`100%`, direct `794`) | Detected `core-src-changed` and compiled cleanly |
+
+> [!NOTE]
+> Cross-sketch hit rate (`29.2%-29.6%`) reflects shared ESP32 Arduino Core and non-LVGL `Field_Instrument_Core` `.o` files reusing preprocessed hits (`239-243` objects) across sketches, while per-sketch `<Sketch>/lv_conf.h` include paths/DWARF debug paths separate LVGL object cache keys per sketch (`99.7%` direct hits on `--clean` rebuilds of the same sketch). Overall `ccache` cumulative storage after all runs: `0.1 GB / 4.0 GB` (`60.15%` overall hits).
 
 > **[MODEL / EFFORT CHECKPOINT]** Start Sub-Plan 3B in a fresh session with **`Orchestrator Neon (High)`** (or **`Orchestrator Carbon (High)`**).
 
@@ -132,7 +145,7 @@ Create a dedicated, version-controlled **`<DEV_ROOT>/engineering-blueprint`** re
 
 | Gate | Sub-Plan | Pass Criteria |
 | :--- | :--- | :--- |
-| **`R1` Build Speed & Smart CI Gate** | `3A` | `ccache` + persistent `--build-path` active; doc-only `ci_compile_all.ps1` run finishes in `< 10 s`; warm C++ rebuild shows measurable multi-x speedup; `-Target All -Force` passes `0` warnings and `DRAM0 <= 25%`. |
+| **`R1` Build Speed & Smart CI Gate** | `3A` | **PASS** -- `ccache 4.14.4` + persistent `--build-path` active; doc-only `ci_compile_all.ps1` finished in `3.87 s` (`< 10 s`); `--clean` `ccache`-warm rebuild `2.22x` (`99.7%` hits); incremental warm `-Target All -Force` `~12.1x-16.5x` per-sketch with `0` warnings and `DRAM0 17%-23%` (`<= 25%`). |
 | **`R2` Global Plugin & Cloud Secret Gate** | `3B` | Global plugin active across `Arduino`, `Android`, and `dev`; `RTK_Rover/GEMINI.md` no longer loaded in non-Rover repos; `check_secrets.py v2.0.0` unit tests pass on GCP/Cloudflare/Azure/AWS/Linux-SBC vectors. |
 | **`R3` Playbook Completeness Gate** | `3C` | `engineering-blueprint` repo committed cleanly with zero secrets (`check_secrets.py v2.0.0` `[PASS] 100% CLEAN`) and all 4 domain scaffolds + cybersecurity + licensing guides present. |
 | **`R4` Portfolio Hygiene Gate** | `3D` | Every public repo has `LICENSE`, `CITATION.cff`, `check_secrets.py v2.0.0`, active `.git/hooks/pre-push`, pure 7-bit ASCII docs, and clean `git status -sb` on `main...origin/main`. |
