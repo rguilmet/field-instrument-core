@@ -10,12 +10,13 @@ import tempfile
 import unittest
 
 __filename__ = os.path.basename(__file__)
-__version__ = "v1.4.0"
+__version__ = "v1.5.0"
 
 UNIT_DIR = pathlib.Path(__file__).resolve().parent
 CORE_ROOT = UNIT_DIR.parent.parent
 SRC_DIR = CORE_ROOT / "src"
 TOOLS_DIR = CORE_ROOT / "extras" / "tools"
+SCRIPTS_DIR = CORE_ROOT / "scripts"
 
 
 def find_host_cpp_compiler():
@@ -207,7 +208,7 @@ class RedactDatasetTests(unittest.TestCase):
                 json.dumps({
                     "ntrip_" + "user": "real_user",
                     "ntrip_" + "password": wpass,
-                    "remote_cmd_token": "tok_live_123",
+                    "remote_" + "cmd_token": "tok_live_" + "123",
                     "source_cfg": json_win_path,
                     "flag": True,
                 }, indent=2) + "\n",
@@ -268,6 +269,119 @@ class RedactDatasetTests(unittest.TestCase):
                 self.assertNotIn(secret, captured)
 
 
+class CheckSecretsV2Tests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if str(SCRIPTS_DIR) not in sys.path:
+            sys.path.insert(0, str(SCRIPTS_DIR))
+        import check_secrets
+        cls.cs = check_secrets
+
+    def test_canonical_copy_in_sync_and_version(self):
+        canonical = (SCRIPTS_DIR / "check_secrets.py").read_bytes()
+        template = (CORE_ROOT / "extras" / "project_template" / "scripts" / "check_secrets.py").read_bytes()
+        self.assertEqual(canonical, template)
+        self.assertEqual(self.cs.__version__, "v2.0.0")
+
+    def test_forbidden_and_safe_filenames(self):
+        forbidden_cases = [
+            ".secrets.local",
+            "app/google-services.json",
+            "ios/GoogleService-Info.plist",
+            "lib/firebase_options.dart",
+            ".dev.vars",
+            ".dev.vars.local",
+            "wrangler.secrets.json",
+            "infra/terraform.tfstate",
+            "infra/prod.tfstate.backup",
+            "keys/id_rsa",
+            "keys/id_ed25519",
+            ".env",
+            ".env.production",
+            "deploy/etc/default/e220-pacer",
+        ]
+        for rel in forbidden_cases:
+            res = self.cs.check_forbidden_filename(rel, self.cs.DEFAULT_FORBIDDEN_FILENAMES)
+            self.assertIsNotNone(res, f"Expected forbidden filename match for {rel}")
+
+        safe_cases = [
+            ".env.example",
+            ".env.sample",
+            ".env.template",
+            ".dev.vars.example",
+            "deploy/etc/default/e220-pacer.example",
+            "README.md",
+        ]
+        for rel in safe_cases:
+            res = self.cs.check_forbidden_filename(rel, self.cs.DEFAULT_FORBIDDEN_FILENAMES)
+            self.assertIsNone(res, f"Unexpected forbidden filename match for {rel}: {res}")
+
+    def test_cloud_iot_positive_detection_and_safe_vectors(self):
+        positive_vectors = [
+            ("GCP API key", "AIza" + "SyA1234567890abcdefGHIJKLMNOPQRSTUV"),
+            ("GCP service account", '"type": "' + 'service_account"'),
+            ("GCP private_key_id", '"private_key_id": "' + '0123456789abcdef0123456789abcdef"'),
+            ("Google OAuth secret", "GOCSPX-" + "AbCdEfGhIjKlMnOpQrStUvWx"),
+            ("OAuth client_secret", '"client_secret": "' + 'real_oauth_secret_99"'),
+            ("Cloudflare token", "CLOUDFLARE_API_TOKEN=" + "cf_live_token_1234567890abcdef1234"),
+            ("Cloudflare tunnel", "eyJhIjoi" + ("A" * 44) + "=="),
+            ("Cloudflare origin CA", "v1.0-" + ("a1b2c3d4" * 3) + "-" + ("0f" * 73)),
+            ("AWS AKIA", "AKIA" + "IOSFODNN7EXAMPLE"),
+            ("AWS ASIA", "ASIA" + "IOSFODNN7EXAMPLE"),
+            ("AWS Secret", "AWS_SECRET_ACCESS_KEY=" + "wJalrXUtnF" + "EMI/K7MDENG/bPxRfiCYEXAMPLEKEY"),
+            ("Azure connstr", "DefaultEndpointsProtocol=" + "https;AccountName=acct;AccountKey=" + ("A" * 24) + "=="),
+            ("Azure SAS", "?sv=2023-11-03&ss=b&sig=" + ("B" * 24) + "%3D"),
+            ("Azure SharedAccessKey", "SharedAccessKey=" + ("C" * 32) + "="),
+            ("Azure client secret", "AZURE_CLIENT_SECRET=" + "az_secret_value_1234567890"),
+            ("SSH OpenSSH key", "-----BEGIN " + "OPENSSH PRIVATE KEY-----"),
+            ("SSH RSA key", "-----BEGIN " + "RSA PRIVATE KEY-----"),
+            ("Export NTRIP pass", "export NTRIP_PASSWORD=" + "BasePass99"),
+            ("MQTT token", "MQTT_TOKEN=" + "mqtt_live_tok_88"),
+            ("Bearer token", "Authorization: " + "Bearer " + "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"),
+            ("MQTT URI creds", "mqtt" + "://iotuser:" + "LivePass99" + "@broker.iot.net:8883"),
+            ("JSON ntrip pass", '"ntrip_' + 'password": "' + 'LivePass99"'),
+            ("RFC1918 192.168.x", "host=" + "192.168." + "55.10"),
+            ("RFC1918 10.x", "host=" + "10.0." + "1.5"),
+            ("RFC1918 172.16.x", "host=" + "172.16." + "4.2"),
+            ("Tailscale CGNAT", "host=" + "100.64." + "2.9"),
+            ("Tailscale host", "ssh " + "rtkbase." + "ts.net"),
+            ("LAN host", "url=http://gateway." + "lan"),
+            ("home.arpa host", "nas." + "home.arpa"),
+            ("SSH remote user@host", "ssh " + "pi@mybase." + "local"),
+        ]
+
+        safe_vectors = [
+            "192.168.4.1",
+            "192.0.2.10",
+            "http://rtk.local/",
+            "http://mfs.local/",
+            "http://dpm.local/",
+            "platform.local.txt",
+            '"wifi_password": "Your_PASSWORD"',
+            '"ntrip_password": "Your_PASSWORD"',
+            '"client_secret": "YOUR_CLIENT_SECRET"',
+            "NTRIP_PASSWORD=YOUR_PASSWORD",
+            "NTRIP_PASSWORD=$MY_PASS",
+            "Authorization: Bearer <TOKEN>",
+            "Authorization: Bearer ${TOKEN}",
+            "mqtt://user:YOUR_PASS@example.com:8883",
+            "ssh user@example.com",
+        ]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = pathlib.Path(tmp)
+            for label, payload in positive_vectors:
+                f = tmp_root / "leak.txt"
+                f.write_text(payload + "\n", encoding="utf-8")
+                hits = self.cs.scan_file(str(f), str(tmp_root), self.cs.DEFAULT_FORBIDDEN_PATTERNS, set())
+                self.assertGreater(len(hits), 0, f"Missed positive secret vector: {label}")
+
+            safe_file = tmp_root / "safe.txt"
+            safe_file.write_text("\n".join(safe_vectors) + "\n", encoding="utf-8")
+            hits = self.cs.scan_file(str(safe_file), str(tmp_root), self.cs.DEFAULT_FORBIDDEN_PATTERNS, set())
+            self.assertEqual(hits, [], f"False positive(s) on safe vectors: {hits}")
+
+
 def main():
     print(f"=== {__filename__} {__version__} ===")
     xtensa_gpp = find_xtensa_cpp_compiler()
@@ -286,6 +400,7 @@ def main():
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(CoreInvariantTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(FicpProtocolTests))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(RedactDatasetTests))
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(CheckSecretsV2Tests))
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     sys.exit(0 if result.wasSuccessful() else 1)
 

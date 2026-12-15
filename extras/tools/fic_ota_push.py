@@ -15,7 +15,7 @@ import urllib.parse
 import urllib.request
 
 __filename__ = os.path.basename(__file__)
-__version__ = "v1.0.0"
+__version__ = "v1.0.1"
 
 TAG_RE = re.compile(
     rb"FIC_APP_TAG:APP=([A-Za-z0-9._+-]+);BOARD=([A-Za-z0-9._+-]+);FW=([A-Za-z0-9._+-]+)\n"
@@ -100,7 +100,7 @@ def post_ota_multipart(base_url: str, filename: str, payload: bytes, token: str 
 def main():
     print(f"=== {__filename__} {__version__} ===")
     ap = argparse.ArgumentParser(description="Push validated firmware OTA over HTTP to Field_Instrument_Core device.")
-    ap.add_argument("--url", required=True, help="Device base URL, e.g. http://mfs.local or http://192.168.1.228")
+    ap.add_argument("--url", required=True, help="Device base URL, e.g. http://mfs.local or http://192.0.2.10")
     ap.add_argument("--bin", required=True, help="Path to compiled .ino.bin firmware image")
     ap.add_argument("--token", default="", help="Optional X-FIC-Token if configured on device")
     ap.add_argument("--force", action="store_true", help="Skip /api/info pre-flight compatibility check")

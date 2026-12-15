@@ -51,7 +51,7 @@ All consumer instruments built on `Field_Instrument_Core` share a single ESP32-S
 - `extras/tools/`: Reusable hardware bring-up and characterization utilities ([`e220/`](extras/tools/e220) setup, channel scanner, link tester, multi-rate bench suite; [`um98x/`](extras/tools/um98x) Unicore receiver provisioning; [`fic_debug_cli.py`](extras/tools/fic_debug_cli.py); [`fic_ota_push.py`](extras/tools/fic_ota_push.py); [`setup_esp32_ccache.ps1`](extras/tools/setup_esp32_ccache.ps1) `v1.0.0` non-destructive ESP32 `platform.local.txt` `ccache` setup).
 - `extras/unit_tests/`: Host C++17 unit tests & ESP32-S3 syntax gate (`python extras/unit_tests/run_tests.py`).
 - `extras/ci_compile_all.ps1` (`v2.0.0`): Multi-instrument CI script (`-Target All|Core|Rover|Mfs|Dpm`, persistent `--build-path C:\ArduinoBuildCache\sketches\<Label>`, Git path-filtered smart compile skipping with `-Force`/`-Clean`/`-BaseRef`, `-Jobs 2` default, optional `-ExportDir` `.ota.json` manifests, always-on `check_secrets.py` + `run_tests.py` + `py_compile`, and `ccache`/timing telemetry) enforcing `0` warnings and static `DRAM0 <= 25%`. Two-stage dev funnel: run `run_tests.py` + `-Target Core` during inner-loop edits, reserving `-Target All -Force` for release sign-off.
-- `scripts/check_secrets.py`: Pre-push secrets & privacy scanner.
+- `scripts/check_secrets.py` (`v2.0.0`): Canonical pre-push secrets & privacy scanner covering Cloud/Firebase/Cloudflare/Azure/AWS, Linux SBC/IoT edge (`.env*`, `/etc/default/*`, SSH keys, MQTT/NTRIP/Bearer, RFC1918/Tailscale IPs), and local `.secrets.local` rules.
 
 ## Dependencies
 - ESP32 Arduino Core (`esp32:esp32`, ESP-IDF v5 `driver/i2c_master.h`)

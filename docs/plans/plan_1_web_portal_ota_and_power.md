@@ -157,7 +157,7 @@ Upgrade the shared `Field_Instrument_Core` (`FIC`) HTTP Web Portal across all th
    * Add sustained low-battery UI warning banner (`<= 3.55 V` when off USB) and critical auto-flush (`<= 3.40 V` sustained `5 s`: `fic_log_ctrl_flush()`, `fic_device_life_commit_nvs(false)`).
 3. **Compile, Flash `COM7` & Execute Full Pilot Gates (`W3..W6`):**
    * Bump `MFS_FIRMWARE_VERSION` to `"v6.2.0"` (`MFS_FW_SEMVER = "6.2.0"`).
-   * Compile cleanly (`--warnings default`, `DRAM0 <= 25%`), flash via USB `COM7`, verify `mfs.local` & `192.168.1.228`, execute Web Portal batch delete (`W3`), negative cross-flash OTA rejection test with `RTK_Rover.ino.bin` + real self-OTA re-flash verifying `abn_n` stays `0` (`W4`), live Diagnostics/Logs/Console tabs (`W5`), and calibrated 18650 battery ADC readout (`W6`).
+   * Compile cleanly (`--warnings default`, `DRAM0 <= 25%`), flash via USB `COM7`, verify `mfs.local` & `<device-lan-ip>`, execute Web Portal batch delete (`W3`), negative cross-flash OTA rejection test with `RTK_Rover.ino.bin` + real self-OTA re-flash verifying `abn_n` stays `0` (`W4`), live Diagnostics/Logs/Console tabs (`W5`), and calibrated 18650 battery ADC readout (`W6`).
    * Note on Antigravity proxy: browser/LAN CLI (`fic_ota_push.py` / `curl` / browser) runs from user LAN host if Antigravity terminal sandbox proxy blocks raw `192.168.1.x` HTTP calls; USB `COM7` verifies firmware/NVS/log state directly.
 4. **Tiered Docs Sync, Commit & Push (`Magnetic_Field_Scanner v6.2.0`):**
    * Update `CHANGELOG.md`, `README.md`, `docs/project_overview.md`, and `docs/user_manual.md`. Run `check_secrets.py`, commit, and push.

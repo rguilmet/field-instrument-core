@@ -1,8 +1,8 @@
 # Plan 3: Cyber-Physical, Cloud, Open-Source & Build Acceleration Roadmap
 
 > [!NOTE]
-> **Status:** IN PROGRESS (3A COMPLETE; 3B -> 3D PLANNED)  
-> **Document Version:** `1.1.1`  
+> **Status:** IN PROGRESS (3A-3B COMPLETE; 3C -> 3D PLANNED)  
+> **Document Version:** `1.2.0`  
 > **Last Updated:** `2026-12-15`  
 > **Scope:** `Field_Instrument_Core`, `Field_Instrument_Reference`, `RTK_Rover` (+ `RTKBase` Raspberry Pi Linux LoRa daemon), `Magnetic_Field_Scanner`, `Differential_Pressure_Meter`, `RTK-Rover-Mobile` (`fic-ble-sdk`), `space-weather-monitor`, global Antigravity plugin (`<USER_HOME>/.gemini/config/plugins/rguilmet-engineering/`), and `engineering-blueprint`.  
 > **Related Plans:** [`plan_1_web_portal_ota_and_power.md`](plan_1_web_portal_ota_and_power.md) (`COMPLETE`) | [`plan_2_repo_alignment_and_template.md`](plan_2_repo_alignment_and_template.md) (`COMPLETE`)
@@ -79,26 +79,27 @@ To prevent project-specific rules (`RTK_Rover` `UM982`/`E220`/COGO constraints) 
 
 ---
 
-### Sub-Plan 3B (Session #2) -- Global Engineering Plugin, Generalized Skills & Cloud/IoT `check_secrets.py v2.0.0`
+### Sub-Plan 3B (Session #2) -- Global Engineering Plugin, Generalized Skills & Cloud/IoT `check_secrets.py v2.0.0` -- COMPLETE
 **Model / Effort:** `Orchestrator Neon (High)` (or `Orchestrator Carbon (High)`) | **Escalate (2-strike):** `Orchestrator Carbon` or `Orchestrator Opus`
 
 1. **Author Global Personal Plugin (`<USER_HOME>/.gemini/config/plugins/rguilmet-engineering/`):**
-   - Create `plugin.json` and slim universal `rules/AGENTS.md` (`~2-3 KB`).
-   - Author generalized progressive-disclosure skills:
+   - Created `plugin.json`, `README.md`, and slim universal `rules/AGENTS.md` (`2,995 B`, pure 7-bit ASCII).
+   - Authored generalized progressive-disclosure skills:
      - `eng-session-handoff`: Multi-repo status, tiered docs sync, metrics logging, and secret gate across Embedded, Linux SBC, Android, Python, and Web/Cloud repos.
-     - `eng-project-bootstrap`: Standard starter repo scaffolding (`.gitignore`, `.gitattributes`, `check_secrets.py`, `install_git_hooks.py`, `CITATION.cff`, `LICENSE`, `CHANGELOG.md`).
+     - `eng-project-bootstrap`: Standard starter repo scaffolding (`.gitignore`, `.gitattributes`, `check_secrets.py v2.0.0`, `install_git_hooks.py`, `CITATION.cff`, `LICENSE`, `CHANGELOG.md`).
      - `fic-firmware-release`: Parameterized for any `Field_Instrument_Core` ESP32-S3 instrument (`RTK`, `MFS`, `DPM`, future boards) with configurable `COM` port and `FW_SEMVER` symbol.
      - `fic-bench-triage`: Shared `FICLOG L1`, `triage-bundle`, `DRAM0`, and `I2C` recovery playbook with optional `RTKBase` / `E220` / `UM982` module guidance.
      - `cad-enclosure-pipeline`: Reusable `CadQuery` + `OpenSCAD` Manifold + STEP AP214 + DXF R2010 + interference audit skill.
+     - `agy-session-metrics`: Migrated from workspace `.agents/skills/` into the global plugin with auto-discovering `metrics.ps1` (`-WorkspaceRoot` support).
 2. **Decouple Sketchbook Rules:**
-   - Trim `<ARDUINO_SKETCHBOOK>/AGENTS.md` to shared `Field_Instrument_Core` / ESP32-S3 rules only and remove the global `@[...]` import of `RTK_Rover/GEMINI.md` so `RTK_Rover`-specific constraints apply strictly inside `RTK_Rover/`.
+   - Replaced `<ARDUINO_SKETCHBOOK>/AGENTS.md` (`3,906 B`) with shared `Field_Instrument_Core` / ESP32-S3 invariants only and removed the global `@[...]` import of `RTK_Rover/GEMINI.md` so `RTK_Rover`-specific constraints apply strictly inside `RTK_Rover/`.
 3. **Upgrade Canonical `check_secrets.py -> v2.0.0`:**
-   - Extend `extras/project_template/scripts/check_secrets.py` (and `Field_Instrument_Core/scripts/check_secrets.py`) with detection for:
-     - **GCP / Firebase:** API keys, service-account JSON credential blocks, OAuth client secrets, `google-services.json` / `firebase_options.dart`.
-     - **Cloudflare:** API / Tunnel tokens, `.dev.vars`, `wrangler` secret dumps.
-     - **Azure & AWS:** Storage connection strings / SAS tokens, long-term & STS access keys, `terraform.tfstate`.
-     - **Linux SBC / IoT Edge (`RTKBase` & Gateways):** Private SSH keys, `.env*` files, `/etc/default/*` credential exports, MQTT/NTRIP/Bearer tokens, and private IP/hostname leaks.
-   - Verify with expanded unit tests in `extras/unit_tests/run_tests.py`.
+   - Extended `extras/project_template/scripts/check_secrets.py` (synced verbatim to `scripts/check_secrets.py`) and updated `extras/project_template/.gitignore` (`.env*`, `.dev.vars*`, `*.tfstate*`) with detection for:
+     - **GCP / Firebase:** `AIza...` API keys, `service_account` JSON blocks, `private_key_id`, `GOCSPX-...` OAuth secrets, `client_secret`, `google-services.json`, `GoogleService-Info.plist`, `firebase_options.dart`.
+     - **Cloudflare:** API/Tunnel/R2 tokens, `eyJhIjoi...` Tunnel tokens, Origin CA keys, `.dev.vars*`, `wrangler.secrets.*`.
+     - **Azure & AWS:** Storage connection strings, SAS tokens, `SharedAccessKey`, `AZURE_CLIENT_SECRET`, `AKIA`/`ASIA`/`ABIA`/`ACCA` & STS/secret keys, `*.tfstate*`.
+     - **Linux SBC / IoT Edge (`RTKBase` & Gateways):** SSH private keys (`id_rsa`, `id_ed25519`, PEM/PuTTY blocks), `.env*`, `etc/default/*`, shell/JSON MQTT/NTRIP/Bearer credentials, RFC1918/Tailscale CGNAT IPs (preserving `192.168.4.0/1`), private LAN/Tailscale hostnames, and remote `ssh`/`scp` commands.
+   - Scrubbed 3 legacy bench IP strings in `Field_Instrument_Core` (`plan_1_web_portal_ota_and_power.md`, `fic_ota_push.py v1.0.1`, `fic_debug_cli.py v1.0.1`) and wrapped unit-test fixtures cleanly (`test_fic_core.cpp`, `run_tests.py v1.5.0`), verified by `CheckSecretsV2Tests` (`8/8` Python unit tests passing).
 
 > **[MODEL / EFFORT CHECKPOINT]** Start Sub-Plan 3C in a fresh session with **`Orchestrator Carbon (High)`** (optional `/grill-me` kickoff to finalize license and architecture edge cases).
 
@@ -146,7 +147,7 @@ Create a dedicated, version-controlled **`<DEV_ROOT>/engineering-blueprint`** re
 | Gate | Sub-Plan | Pass Criteria |
 | :--- | :--- | :--- |
 | **`R1` Build Speed & Smart CI Gate** | `3A` | **PASS** -- `ccache 4.14.4` + persistent `--build-path` active; doc-only `ci_compile_all.ps1` finished in `3.87 s` (`< 10 s`); `--clean` `ccache`-warm rebuild `2.22x` (`99.7%` hits); incremental warm `-Target All -Force` `~12.1x-16.5x` per-sketch with `0` warnings and `DRAM0 17%-23%` (`<= 25%`). |
-| **`R2` Global Plugin & Cloud Secret Gate** | `3B` | Global plugin active across `Arduino`, `Android`, and `dev`; `RTK_Rover/GEMINI.md` no longer loaded in non-Rover repos; `check_secrets.py v2.0.0` unit tests pass on GCP/Cloudflare/Azure/AWS/Linux-SBC vectors. |
+| **`R2` Global Plugin & Cloud Secret Gate** | `3B` | **PASS** -- `rguilmet-engineering` (`rules/AGENTS.md` `2,995 B` + 6 skills) active via `GetAllPlugins` across `Arduino`, `Android`, and `dev`; `<ARDUINO_SKETCHBOOK>/AGENTS.md` decoupled (`0` `RTK_Rover/GEMINI.md` imports); `check_secrets.py v2.0.0` `[PASS] 100% CLEAN` (`157` files), `run_tests.py v1.5.0` `8/8` tests + C++17 `-Wall -Wextra -Werror` syntax pass, `ci_compile_all.ps1 -Target All` passed in `4.54 s`. |
 | **`R3` Playbook Completeness Gate** | `3C` | `engineering-blueprint` repo committed cleanly with zero secrets (`check_secrets.py v2.0.0` `[PASS] 100% CLEAN`) and all 4 domain scaffolds + cybersecurity + licensing guides present. |
 | **`R4` Portfolio Hygiene Gate** | `3D` | Every public repo has `LICENSE`, `CITATION.cff`, `check_secrets.py v2.0.0`, active `.git/hooks/pre-push`, pure 7-bit ASCII docs, and clean `git status -sb` on `main...origin/main`. |
 
@@ -166,7 +167,7 @@ Read libraries/Field_Instrument_Core/docs/plans/plan_3_ecosystem_engineering_roa
 4. Benchmark doc-only skip, warm cached build, and cross-sketch cache hit rate, then commit and push Field_Instrument_Core.
 ```
 
-### Session #2 (Sub-Plan 3B -- Global Plugin & Cloud Secret Gate)
+### Session #2 (Sub-Plan 3B -- COMPLETE)
 
 Open a new conversation in `<ARDUINO_SKETCHBOOK>` with **`Orchestrator Neon (High)`** (or **`Orchestrator Carbon (High)`**) selected and paste:
 

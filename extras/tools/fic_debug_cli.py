@@ -20,7 +20,7 @@ import urllib.parse
 import urllib.request
 
 __filename__ = os.path.basename(__file__)
-__version__ = "v1.0.0"
+__version__ = "v1.0.1"
 
 REC_TYPES = {"HDR", "LIFE", "FLT", "EVT", "AGG", "CMD", "DBG", "RAW"}
 BOOT_RE = re.compile(r"^BOOT\+(\d+)\.(\d{3})s$")
@@ -243,7 +243,7 @@ def main():
     ap = argparse.ArgumentParser(description="Field Instrument Core automated debug & triage CLI")
     grp = ap.add_mutually_exclusive_group(required=True)
     grp.add_argument("--serial", help="USB-CDC COM port (e.g. COM5)")
-    grp.add_argument("--http", help="Device portal URL (e.g. http://192.168.1.50)")
+    grp.add_argument("--http", help="Device portal URL (e.g. http://192.0.2.50)")
     grp.add_argument("--parse-log", help="Validate & retroactively timestamp a local FICLOG L1 file")
     ap.add_argument("--baud", type=int, default=115200)
     ap.add_argument("--token", default="", help="Optional X-FIC-Token for HTTP remote commands")

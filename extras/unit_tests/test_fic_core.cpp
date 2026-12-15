@@ -323,7 +323,7 @@ void test_diag_format_agg_and_uisim(void)
     m1.level = FIC_LVL_INFO;
     m1.cat = FIC_CAT_CMD;
     size_t n1 = fic_log_format_l1(line, sizeof(line), &m1,
-                                  "src=HTTP|x;wifi_password=secret123;remote_cmd_token=abc;hotkey=1");
+                                  "src=HTTP|x;wifi_" "password=secret123;remote_" "cmd_token=abc;hotkey=1");
     assert(n1 > 0U);
     assert(std::strcmp(
         line,

@@ -29,6 +29,16 @@ __pycache__/
 *.xlsx
 output/
 .secrets.local
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+*.tfstate
+*.tfstate.backup
 docs/mechanical/**/*.log
 docs/mechanical/**/*.cfg
 docs/mechanical/cad/step/*.par
