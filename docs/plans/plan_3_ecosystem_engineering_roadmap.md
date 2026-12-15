@@ -1,8 +1,8 @@
 # Plan 3: Cyber-Physical, Cloud, Open-Source & Build Acceleration Roadmap
 
 > [!NOTE]
-> **Status:** IN PROGRESS (3A-3B COMPLETE; 3C -> 3D PLANNED)  
-> **Document Version:** `1.2.0`  
+> **Status:** IN PROGRESS (3A-3C COMPLETE; 3D PLANNED)  
+> **Document Version:** `1.3.0`  
 > **Last Updated:** `2026-12-15`  
 > **Scope:** `Field_Instrument_Core`, `Field_Instrument_Reference`, `RTK_Rover` (+ `RTKBase` Raspberry Pi Linux LoRa daemon), `Magnetic_Field_Scanner`, `Differential_Pressure_Meter`, `RTK-Rover-Mobile` (`fic-ble-sdk`), `space-weather-monitor`, global Antigravity plugin (`<USER_HOME>/.gemini/config/plugins/rguilmet-engineering/`), and `engineering-blueprint`.  
 > **Related Plans:** [`plan_1_web_portal_ota_and_power.md`](plan_1_web_portal_ota_and_power.md) (`COMPLETE`) | [`plan_2_repo_alignment_and_template.md`](plan_2_repo_alignment_and_template.md) (`COMPLETE`)
@@ -105,28 +105,27 @@ To prevent project-specific rules (`RTK_Rover` `UM982`/`E220`/COGO constraints) 
 
 ---
 
-### Sub-Plan 3C (Session #3) -- Cyber-Physical, Cloud & Open-Source Engineering Playbook (`engineering-blueprint`)
-**Model / Effort:** `Orchestrator Carbon (High)` | **Escalate (2-strike):** `Orchestrator Opus`
+### Sub-Plan 3C (Session #3) -- Cyber-Physical, Cloud & Open-Source Engineering Playbook (`engineering-blueprint`) -- COMPLETE
+**Model / Effort:** `Orchestrator Carbon (High)` / `Orchestrator Neon (High)` | **Escalate (2-strike):** `Orchestrator Opus`
 
-Create a dedicated, version-controlled **`<DEV_ROOT>/engineering-blueprint`** repository establishing reusable standards and templates:
+Created and published **`C:\dev\engineering-blueprint`** (`https://github.com/rguilmet/engineering-blueprint`, `v1.0.0`, commit `b44c225`, `71` tracked files, dual `MIT` for `scaffolds/` & `scripts/` + `CC-BY-4.0` for playbook docs, attributed to `Roland Guilmet (rguilmet)` with `CITATION.cff`):
 
-1. **Guiding Principles & AI-Collaborative Engineering:**
-   - Glass-Box observability (`HEALTH` JSON, deterministic snapshots, virtual UI/input injection, offline `--self-test`), root-cause verification at physical/binary boundaries, CAD/PCB/firmware/protocol single-source-of-truth datums, and strict code/data/secret isolation.
-2. **Multi-Domain Style Guides:**
-   - **Embedded C/C++17 (`ESP32-S3`/FreeRTOS/LVGL):** `DRAM0 <= 25%`, scoped PSRAM allocation, core/priority separation, `LV_USE_FLOAT = 0`, 64-bit geodesy, pure 7-bit ASCII, `0` warnings, `<= 800` lines/file.
-   - **Linux SBC / Edge Daemon (`RTKBase` Raspberry Pi Pattern):** Python/`systemd` `EnvironmentFile` isolation, LF line endings, atomic state writes, hardware-free `--self-test` mode, structured logs.
-   - **Python 3 Tooling:** Stdlib-first CI utilities, `__filename__`/`__version__` startup banner, `--dry-run` defaults on mutating tools.
-   - **Mobile (`Kotlin`/Jetpack Compose/BLE) & Web/Cloud (`TypeScript`/Vite/`space-weather-monitor`):** Protocol SDK modules, unidirectional state snapshots, offline/edge resilience.
-   - **Electrical & Mechanical Co-Design:** Schematic/power/pull-up checklists and `CadQuery` + `OpenSCAD` B-Rep/CSG parity.
-3. **Reusable Design Pattern Toolbox:**
-   - `FICLOG L1` + `device_life`, dual-transport command router + virtual UI sim + visible magenta `REM` consent indicator, lock-free cross-core handshakes, dual-layer `FIC_APP_TAG` + signed WAN OTA, and `FICP` binary framing.
-4. **IoT-to-Cloud Zero-Trust & FinOps Cybersecurity Architecture:**
-   - Per-device identity & scoped gateway tokens (never shipping master cloud API keys in MCU flash/`settings.json`), Ed25519/ECDSA signed WAN OTA manifests + TLS root bundle validation (`esp_crt_bundle_attach`), separation of read-only telemetry from physical-consent control paths, least-privilege `Cloudflare` / `GCP` / `AWS` / `Azure` gateways, edge rate-limiting & budget caps (denial-of-wallet defense for open-source web apps), and SBOM/dependency lockfile pinning.
-5. **Open-Source Licensing, Creator Recognition & Reference Caches:**
-   - **Multi-Layer License Rubric:** Permissive (`MIT` or `Apache-2.0` + `NOTICE`) for reusable cores/SDKs vs. copyleft (`GPLv3`) for turnkey instruments; explicit **`CC-BY-4.0` / `CERN-OHL`** attribution terms for 3D mechanical CAD (`STEP`/`STL`) and authored hardware documentation.
-   - **Creator Attribution:** Standard `CITATION.cff` templates enabling GitHub *"Cite this repository"* metadata alongside contributor guidelines.
-   - **Vendor Reference Cache Standard (`Field_Instrument_Reference`):** Authored index/notes licensed permissively while marking vendor `datasheets/` & `articles/` under an explicit Third-Party Vendor Copyright & Interoperability Reference Notice (excluding NDA docs to private repos), paired with `2-4 KB` authored Markdown register digests.
-6. **Multi-Domain Starter Scaffolds:** Clean project templates for Embedded Firmware, Linux SBC `systemd` Daemon, Android Companion, and Web/Cloud App.
+1. **Guiding Principles & AI-Collaborative Engineering (`principles/ai_collaborative_engineering.md`):**
+   - Glass-Box observability (`HEALTH` JSON, deterministic snapshots, virtual UI/input injection, offline `--self-test`), root-cause verification at physical/binary boundaries, CAD/PCB/firmware/protocol SSOT datums, 3-layer AI customization hierarchy, and strict code/data/secret isolation.
+2. **Multi-Domain Style Guides (`style-guides/`):**
+   - **Embedded C/C++17 (`embedded-esp32s3-cpp17.md`):** `DRAM0 <= 25%`, scoped PSRAM allocation, core/priority separation, `LV_USE_FLOAT = 0`, 64-bit geodesy, pure 7-bit ASCII, `0` warnings, `<= 800` lines/file.
+   - **Linux SBC / Edge Daemon (`linux-sbc-systemd.md`):** Python/`systemd` `EnvironmentFile` isolation, LF line endings, atomic `.tmp -> os.replace()` state writes, hardware-free `--self-test` mode, structured logs.
+   - **Python 3 Tooling (`python-tooling.md`):** Stdlib-first CI utilities, `__filename__`/`__version__` startup banner, `--dry-run` defaults on mutating tools.
+   - **Mobile (`mobile-kotlin-compose-ble.md`) & Web/Cloud (`web-cloud-typescript-vite.md`):** `:fic-ble-sdk` vs. `:app` separation, unidirectional `StateFlow` synced to `state_rev`; strict TypeScript + Vite default for greenfield apps (explicitly retaining JS ESM for `space-weather-monitor`), symmetric MVC, XSS/CSV safety, and `npm run verify`.
+   - **Electrical & Mechanical Co-Design (`electrical-mechanical-codesign.md`):** Schematic/power/parallel I2C pull-up checklists and `CadQuery` + `OpenSCAD` Manifold B-Rep/CSG parity (`0.0000 mm^3` interference gate).
+3. **Reusable Design Pattern Toolbox (`patterns/`):**
+   - `ficlog-l1-and-device-life.md`, `remote-control-and-ui-sim.md` (dual-transport command router + `fic_ui_sim` + magenta `#E040FB` `REM` consent indicator), `cross-core-and-fs-handshakes.md`, `ota-dual-layer-and-signed-wan.md` (dual-layer `FIC_APP_TAG` + signed WAN OTA), and `ficp-binary-framing.md`.
+4. **IoT-to-Cloud Zero-Trust & FinOps Cybersecurity Architecture (`security/iot-cloud-zero-trust-finops.md`):**
+   - Per-device identity & scoped gateway tokens (zero master cloud keys in MCU flash/`settings.json`/browser bundles), Ed25519/ECDSA signed WAN OTA manifests + `esp_crt_bundle_attach`, read-only telemetry vs. physical-consent control separation, least-privilege `Cloudflare` / `GCP` / `AWS` / `Azure` gateway matrix, edge rate-limiting & Denial-of-Wallet budget caps, and lockfile/SBOM/`check_secrets.py v2.0.0` hygiene.
+5. **Open-Source Licensing, Creator Recognition & Reference Caches (`licensing/`):**
+   - Clean OSI **Multi-Layer License Rubric** (`oss-licensing-and-attribution.md`, intentionally avoiding Non-Commercial licenses): `MIT` (or `Apache-2.0 + NOTICE`) for reusable cores/SDKs/scaffolds, `GPLv3` for flagship turnkey instruments, `CC-BY-4.0` / `CERN-OHL-S v2` for CAD & authored docs, `CITATION.cff.template`, `NOTICE.apache2.template`, `LICENSE-HEADER-DUAL-CAD.md`, and `THIRD_PARTY_VENDOR_NOTICE.md` for `Field_Instrument_Reference` paired with `2-4 KB` authored Markdown register digests.
+6. **Multi-Domain Starter Scaffolds (`scaffolds/`) & Automated Verification (`scripts/verify_blueprint.py v1.0.0`):**
+   - `embedded-esp32s3-fic/`, `linux-sbc-daemon/` (`daemon_template.py --self-test` `[PASS]`), `android-companion/`, and `web-cloud-app/` (TypeScript + Vite + Vitest + ESLint + Cloudflare Worker proxy), verified pure 7-bit ASCII across all `71` files with active `.git/hooks/pre-push` (`check_secrets.py v2.0.0` `[PASS] 100% CLEAN`).
 
 > **[MODEL / EFFORT CHECKPOINT]** Start Sub-Plan 3D in a fresh session with **`Orchestrator Neon (Medium)`** (or **`Orchestrator Neon (High)`**).
 
@@ -148,7 +147,7 @@ Create a dedicated, version-controlled **`<DEV_ROOT>/engineering-blueprint`** re
 | :--- | :--- | :--- |
 | **`R1` Build Speed & Smart CI Gate** | `3A` | **PASS** -- `ccache 4.14.4` + persistent `--build-path` active; doc-only `ci_compile_all.ps1` finished in `3.87 s` (`< 10 s`); `--clean` `ccache`-warm rebuild `2.22x` (`99.7%` hits); incremental warm `-Target All -Force` `~12.1x-16.5x` per-sketch with `0` warnings and `DRAM0 17%-23%` (`<= 25%`). |
 | **`R2` Global Plugin & Cloud Secret Gate** | `3B` | **PASS** -- `rguilmet-engineering` (`rules/AGENTS.md` `2,995 B` + 6 skills) active via `GetAllPlugins` across `Arduino`, `Android`, and `dev`; `<ARDUINO_SKETCHBOOK>/AGENTS.md` decoupled (`0` `RTK_Rover/GEMINI.md` imports); `check_secrets.py v2.0.0` `[PASS] 100% CLEAN` (`157` files), `run_tests.py v1.5.0` `8/8` tests + C++17 `-Wall -Wextra -Werror` syntax pass, `ci_compile_all.ps1 -Target All` passed in `4.54 s`. |
-| **`R3` Playbook Completeness Gate** | `3C` | `engineering-blueprint` repo committed cleanly with zero secrets (`check_secrets.py v2.0.0` `[PASS] 100% CLEAN`) and all 4 domain scaffolds + cybersecurity + licensing guides present. |
+| **`R3` Playbook Completeness Gate** | `3C` | **PASS** -- `C:\dev\engineering-blueprint` (`v1.0.0`, `https://github.com/rguilmet/engineering-blueprint`, commit `b44c225`) pushed cleanly to `origin/main`; `verify_blueprint.py v1.0.0` passed (`48` required files, pure 7-bit ASCII & LF check across `71` files, `CITATION.cff` keys, `py_compile` on `4` Python files, `daemon_template.py --self-test`); `check_secrets.py v2.0.0` `[PASS] 100% CLEAN` (`71` files). |
 | **`R4` Portfolio Hygiene Gate** | `3D` | Every public repo has `LICENSE`, `CITATION.cff`, `check_secrets.py v2.0.0`, active `.git/hooks/pre-push`, pure 7-bit ASCII docs, and clean `git status -sb` on `main...origin/main`. |
 
 ---
@@ -179,7 +178,7 @@ Read libraries/Field_Instrument_Core/docs/plans/plan_3_ecosystem_engineering_roa
 4. Verify Gate R2 (run ci_compile_all.ps1 -Target All, verify plugin discovery/rule decoupling, confirm check_secrets.py v2.0.0 unit tests pass), update plan_3_ecosystem_engineering_roadmap.md (mark 3B COMPLETE and Gate R2 PASS), then commit and push Field_Instrument_Core.
 ```
 
-### Session #3 (Sub-Plan 3C -- Cyber-Physical, Cloud & OSS Playbook)
+### Session #3 (Sub-Plan 3C -- COMPLETE)
 
 Open a new conversation in `<DEV_ROOT>` with **`Orchestrator Carbon (High)`** selected (optional `/grill-me` kickoff to finalize license and architecture edge cases) and paste:
 
