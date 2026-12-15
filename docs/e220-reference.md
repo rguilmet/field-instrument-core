@@ -67,7 +67,7 @@ Understanding the `E220-900T30S` requires recognizing that **your host MCU does 
    * This 400-byte staging enables **zero-dead-air hardware packet chaining**: when you write a `201..400 B` message at `115200` baud with no inter-byte gaps, the MCU loads the first `200 B` into the `LLCC68` immediately and holds bytes `201..N` in RAM, chaining Subpacket 2 onto the air the instant Subpacket 1 completes.
 2. **Passive `32 MHz` Crystal (`XTAL`), NOT a `TCXO`:**
    * Unlike industrial modules fitted with a temperature-compensated oscillator (`TCXO`), the `E220-900T30S` uses a **passive `32 MHz` quartz crystal** adjacent to a `1 W` power amplifier.
-   * Under high duty cycles (`> 60%`), PA self-heating can induce slight carrier offset; however, full Stage 1 bench soak testing at **`30 dBm` (`1 W`) and `~85–90%` duty for `5.0 min/rate`** confirmed **`526/526` (`100.0%`) @ `4.8 kbps`** and **`777/777` (`100.0%`) @ `9.6 kbps`** with **`0` CRC errors** on stable `5 V` power. Wide bandwidth rates (`38.4`, `62.5 kbps`) tolerate thermal offset even more broadly, while `4.8` / `9.6` / `19.2 kbps` still require managed pacing and clean `>= 20 ms` turnaround guards.
+   * Under high duty cycles (`> 60%`), PA self-heating can induce slight carrier offset; however, full Stage 1 bench soak testing at **`30 dBm` (`1 W`) and `~85-90%` duty for `5.0 min/rate`** confirmed **`526/526` (`100.0%`) @ `4.8 kbps`** and **`777/777` (`100.0%`) @ `9.6 kbps`** with **`0` CRC errors** on stable `5 V` power. Wide bandwidth rates (`38.4`, `62.5 kbps`) tolerate thermal offset even more broadly, while `4.8` / `9.6` / `19.2 kbps` still require managed pacing and clean `>= 20 ms` turnaround guards.
 3. **Uncalibrated Internal RC Sleep Timer (`~330 ppm`):**
    * In Wake-on-Radio (`WOR`) Modes 1 and 2, the sleep/wake period (`500..4000 ms`) runs off an internal low-power RC oscillator measured at **`+320..+340 ppm`** (`~115 ms` drift per 6 minutes relative to GPS UTC). Transparent Mode 0 (`M0=0, M1=0`) bypasses this timer entirely.
 
@@ -124,8 +124,8 @@ When switching between any two modes, the E220 pulls `AUX` **`LOW` for `9..11 ms
 ### 4.1 Mode 3 Serial Rules
 * **Mode 3 (`M1=1, M0=1`) ALWAYS uses `9600 bps, 8N1`**, regardless of the operational baud rate in `REG0`.
 * Flush Mode 0 UART TX, assert **`M0=1, M1=1` BEFORE switching host UART to `9600 bps`**, and wait `>= 60 ms` settle time. Switching the ESP32 UART to `9600` while the E220 is still listening at `115200` in Mode 0 injects a baud-mismatch framing glitch into the transceiver RX shift register (`test/_040`).
-* Issue a pre-write Mode 3 read probe (`C1 00 06`) to verify UART alignment before sending `C0 00 06`, insert **`>= 15–20 ms` settling delay between consecutive Mode 3 commands** (`C1 <-> C2` in either direction, preventing `verify_mismatch:none` or retry frames seen in `test/_044` and `test/_045`), and keep `M0=1, M1=1` steady between initial retries instead of toggling `Mode 0 -> Mode 3` at `9600` baud.
-* Wait **`25 ms` after `M0=0, M1=0`** before restoring operational baud (`115200`), wait **`>= 55–80 ms` + `AUX == HIGH`**, flush Mode 3 reply (`test/_045` Cycle 3 `9.6k -> 4.8k` showed `45 ms` was marginal before transmitting a slower-SF `4.8k` RF frame), and run a **`5 ms` Mode 0 liveness probe (`C0 C1 C2 C3 00 02`)** when `REG1[5]=1` to detect and bounce rare FTDI/Mode-0 exit desyncs (observed once at `9.6k` in `test/_047` `21 dBm`; implemented across both `e220_write_default_config_registers()` and `e220_read_config_registers()` via `e220_exit_mode3_to_mode0()` / `e220_probe_mode0_liveness()` in firmware `v0.8.12`, plus `e220_pacer.py v3.7.0` & `bench_e220_multirate.py v1.0.3`).
+* Issue a pre-write Mode 3 read probe (`C1 00 06`) to verify UART alignment before sending `C0 00 06`, insert **`>= 15-20 ms` settling delay between consecutive Mode 3 commands** (`C1 <-> C2` in either direction, preventing `verify_mismatch:none` or retry frames seen in `test/_044` and `test/_045`), and keep `M0=1, M1=1` steady between initial retries instead of toggling `Mode 0 -> Mode 3` at `9600` baud.
+* Wait **`25 ms` after `M0=0, M1=0`** before restoring operational baud (`115200`), wait **`>= 55-80 ms` + `AUX == HIGH`**, flush Mode 3 reply (`test/_045` Cycle 3 `9.6k -> 4.8k` showed `45 ms` was marginal before transmitting a slower-SF `4.8k` RF frame), and run a **`5 ms` Mode 0 liveness probe (`C0 C1 C2 C3 00 02`)** when `REG1[5]=1` to detect and bounce rare FTDI/Mode-0 exit desyncs (observed once at `9.6k` in `test/_047` `21 dBm`; implemented across both `e220_write_default_config_registers()` and `e220_read_config_registers()` via `e220_exit_mode3_to_mode0()` / `e220_probe_mode0_liveness()` in firmware `v0.8.12`, plus `e220_pacer.py v3.7.0` & `bench_e220_multirate.py v1.0.3`).
 
 ### 4.2 Binary Command Frame Formats
 
@@ -135,7 +135,7 @@ When switching between any two modes, the E220 pulls `AUX` **`LOW` for `9..11 ms
 | **Read Registers** | `C1 <START> <LEN>` | `C1 <START> <LEN> <DATA[0..LEN-1]>` | Read-only |
 | **Write Temp RAM** | `C2 <START> <LEN> <DATA[0..LEN-1]>` | `C1` *(or `C2`)* `<START> <LEN> <DATA...>` | Lost on power-cycle or `RST` |
 
-> **`0xC0` vs `0xC1` Acknowledgment & Mode 3 Retry Protocol (`v0.8.7` / `v0.8.9`):** Certain E220 firmware builds echo `0xC0` instead of `0xC1` upon successful EEPROM write. Always accept `reply[0] in (0xC0, 0xC1)`. Field testing (`test/_038`, `test/_040`) showed that entering Mode 3 while a Mode 0 RSSI command or RF transmission is still active — or switching ESP32 UART to `9600` baud *before* raising `M0/M1` / bouncing `M0/M1` while locked at `9600` baud — injects a framing glitch and provokes repeated `FF FF FF` format-error replies (`got 3 bytes` / `got 4 bytes`) even while a subsequent `e220_read_config_registers()` (`set_mode(1,1)` *then* `9600`) succeeds immediately. Firmware `v0.8.9` cancels active Mode 0 RSSI queries, waits for `s_tx_air_busy_until_ms` + `AUX == HIGH` + `Serial0.flush()`, asserts **`e220_set_mode(1, 1)` BEFORE `Serial0.updateBaudRate(9600)`**, runs `e220_mode3_sync_read()` (`0xC1 0x00 0x06`), retries Attempts `1..3` in Mode 3 without bouncing `M0/M1` (`280 ms` timeout with `35 ms` frame-end exit for `>= 3 B` error frames), reserves a clean baud-matched `Mode 0 (115200) -> Mode 3 (9600)` bounce + sync read for Attempt `4`, and falls back to `e220_read_config_registers()` to resync `s_active_air_rate` if all attempts fail.
+> **`0xC0` vs `0xC1` Acknowledgment & Mode 3 Retry Protocol (`v0.8.7` / `v0.8.9`):** Certain E220 firmware builds echo `0xC0` instead of `0xC1` upon successful EEPROM write. Always accept `reply[0] in (0xC0, 0xC1)`. Field testing (`test/_038`, `test/_040`) showed that entering Mode 3 while a Mode 0 RSSI command or RF transmission is still active -- or switching ESP32 UART to `9600` baud *before* raising `M0/M1` / bouncing `M0/M1` while locked at `9600` baud -- injects a framing glitch and provokes repeated `FF FF FF` format-error replies (`got 3 bytes` / `got 4 bytes`) even while a subsequent `e220_read_config_registers()` (`set_mode(1,1)` *then* `9600`) succeeds immediately. Firmware `v0.8.9` cancels active Mode 0 RSSI queries, waits for `s_tx_air_busy_until_ms` + `AUX == HIGH` + `Serial0.flush()`, asserts **`e220_set_mode(1, 1)` BEFORE `Serial0.updateBaudRate(9600)`**, runs `e220_mode3_sync_read()` (`0xC1 0x00 0x06`), retries Attempts `1..3` in Mode 3 without bouncing `M0/M1` (`280 ms` timeout with `35 ms` frame-end exit for `>= 3 B` error frames), reserves a clean baud-matched `Mode 0 (115200) -> Mode 3 (9600)` bounce + sync read for Attempt `4`, and falls back to `e220_read_config_registers()` to resync `s_active_air_rate` if all attempts fail.
 
 ### 4.3 Production Register Profiles (Profile Rev 3 Default)
 
@@ -153,12 +153,12 @@ When switching between any two modes, the E220 pulls `AUX` **`LOW` for `9..11 ms
 ## 5. The AUX Pin Truth & Two-Regime Pacing
 
 ### 5.1 `AUX == HIGH` Does NOT Mean RF Transmission Finished
-`AUX` indicates whether the **internal 400-byte UART RAM buffer can accept bytes without overflow** — NOT whether the `LLCC68` RF power amplifier has finished airing.
+`AUX` indicates whether the **internal 400-byte UART RAM buffer can accept bytes without overflow** -- NOT whether the `LLCC68` RF power amplifier has finished airing.
 
 At `115200` baud, end-of-frame is detected after a 3-character idle gap (`~0.26 ms`). What `AUX` does depends strictly on frame size:
 
 ### 5.2 Regime 1: Single-Subpacket Writes (`1 .. 200 Bytes`)
-Because all bytes transfer into the idle `LLCC68` FIFO in `< 0.5 ms`, the 400-byte RAM buffer is immediately empty — **`AUX` stays `HIGH` while the packet transmits on the air!**
+Because all bytes transfer into the idle `LLCC68` FIFO in `< 0.5 ms`, the 400-byte RAM buffer is immediately empty -- **`AUX` stays `HIGH` while the packet transmits on the air!**
 
 ```text
 Host UART TX:  |=== 144B (12.5ms) ===|---(idle)-------------------------------|
@@ -172,7 +172,7 @@ Rover UART RX:                                                                  
 * **Pacing Rule (`1..200 B`, `e220_pacer.py v3.7.0`):**
   1. Verify `AUX == HIGH` before writing.
   2. Write complete frame (or `<= 200 B` coalesced batch) atomically and `flush()`.
-  3. Sleep deterministically for **`ToA(N) + Guard_Delay`** (`Guard_Delay = max(guard_delay_s, 35 ms)` @ `<= 5.0 kbps`, `30 ms` default @ `>= 9.6 kbps` — validated down to `10 ms` in Stage 1 benchmarks) using the Stage-1-calibrated piecewise `ToA` curve. Never wait for an `AUX` falling edge.
+  3. Sleep deterministically for **`ToA(N) + Guard_Delay`** (`Guard_Delay = max(guard_delay_s, 35 ms)` @ `<= 5.0 kbps`, `30 ms` default @ `>= 9.6 kbps` -- validated down to `10 ms` in Stage 1 benchmarks) using the Stage-1-calibrated piecewise `ToA` curve. Never wait for an `AUX` falling edge.
 * **Mode 0 `C0 C1 C2 C3` Command Interaction During Active `<= 200 B` TX (`test/_038` Finding):**
   * Because `AUX` remains `HIGH` while a single-subpacket (`<= 200 B`, e.g., `48 B` Rover telemetry @ `4.8 kbps`, `~166 ms` on air) is actively transmitting on the `LLCC68`, writing `C0 C1 C2 C3 00 02` to `RXD` immediately after `Serial.flush()` causes the E220 MCU to hold the command in its UART RAM buffer and **pull `AUX` `LOW` for the remaining RF TX duration (`100-130 ms` at `4.8 kbps`)**, only outputting the 5-byte `0xC1 0x00 0x02 <noise> <pkt>` reply (`AUX` low `~7.0 ms`) once RF TX completes (`~166 ms` total latency).
   * **Guard Rule (`v0.8.12`):** After transmitting any Mode 0 uplink packet (`<= 200 B`), clear `isr_aux_fall_us = 0` when restoring `e220_suppress_aux_isr`, hold Mode 0 RSSI queries and Mode 3 transitions until `s_tx_air_busy_until_ms` (`70+1.87*N / 45+1.19*N / 29+0.80*N + 25 ms`) expires, accept cold-boot `pkt_raw == 0x00` prior to the 1st RF packet, and enforce `E220_RSSI_REPLY_TIMEOUT_MS = 95 ms` bounded by `sf_ms >= 990 ms`.
@@ -201,13 +201,13 @@ LLCC68 RF PA:          |=== Subpkt 1: 200B (up to 545ms @4.8k) ===|=== Subpkt 2:
 
 ### 5.4 Hardware-Calibrated Time-on-Air (`ToA`) Formula
 
-Full Stage 1 bench characterization ([`docs/benchmarks/e220_stage1_20261116/`](benchmarks/e220_stage1_20261116/README.md), `1 ms` USB-FTDI resolution across `18..400 B` at `21 dBm` and `30 dBm`) measured end-to-end TX-to-RX RF airtime (`<= 1.9 ms` fit residual across all tested points, proving `4.8 kbps` transfers **`35–37%` faster** than earlier `0.60`-efficiency extrapolations while `19.2 kbps` measures `186.7 ms @ 200 B`):
+Full Stage 1 bench characterization ([`docs/benchmarks/e220_stage1_20261116/`](benchmarks/e220_stage1_20261116/README.md), `1 ms` USB-FTDI resolution across `18..400 B` at `21 dBm` and `30 dBm`) measured end-to-end TX-to-RX RF airtime (`<= 1.9 ms` fit residual across all tested points, proving `4.8 kbps` transfers **`35-37%` faster** than earlier `0.60`-efficiency extrapolations while `19.2 kbps` measures `186.7 ms @ 200 B`):
 
 | Air Rate | Single-Subpacket (`1..200 B`) | `200 B` Measured | Two-Subpacket (`201..400 B`) | `316 B` / `400 B` Measured | Recommended Min Guard (`>= 10 ms` verified) |
 | :---: | :--- | :---: | :--- | :---: | :---: |
-| **`4.8 kbps`** | `0.070 + 0.00187 * N` s | `442.8 ms` | `0.128 + 0.00180 * N` s | `695.4` / `847.0 ms` | **`30–35 ms`** |
+| **`4.8 kbps`** | `0.070 + 0.00187 * N` s | `442.8 ms` | `0.128 + 0.00180 * N` s | `695.4` / `847.0 ms` | **`30-35 ms`** |
 | **`9.6 kbps`** | `0.045 + 0.00119 * N` s | `282.8 ms` | `0.080 + 0.00112 * N` s | `433.2` / `527.2 ms` | **`30 ms`** |
-| **`19.2 kbps`** | `0.029 + 0.00080 * N` s | `186.7 ms` | `0.055 + 0.00070 * N` s | `277.8` / `336.7 ms` | **`25–30 ms`** |
+| **`19.2 kbps`** | `0.029 + 0.00080 * N` s | `186.7 ms` | `0.055 + 0.00070 * N` s | `277.8` / `336.7 ms` | **`25-30 ms`** |
 
 *(Note: Both [`e220_pacer.py`](../scripts/e220_pacer.py) `v3.7.0` and firmware `v0.8.12` run these Stage-1-calibrated piecewise `ToA` formulas live across both subpacket airtime summation and Mode 0 uplink turnaround guards.)*
 
@@ -217,12 +217,12 @@ Full Stage 1 bench characterization ([`docs/benchmarks/e220_stage1_20261116/`](b
 
 ### 6.1 Link Budget & Air Rate Comparison (Stage 1 Calibrated)
 
-| Air Rate | `REG0[2:0]` | Sensitivity | `200 B` Subpacket Measured ToA | Est. Net Throughput (`+30 ms` Guard) | RTCM Stream Viability (`~600–760 B/s`) |
+| Air Rate | `REG0[2:0]` | Sensitivity | `200 B` Subpacket Measured ToA | Est. Net Throughput (`+30 ms` Guard) | RTCM Stream Viability (`~600-760 B/s`) |
 | :---: | :---: | :---: | :---: | :---: | :--- |
-| **`2.4 kbps`** | `010` | `-129 dBm` | `~1,180 ms` *(est.)* | `~110–160 B/s` | Unusable for multi-constellation RTK (`+2-3 dB` over `4.8k` vs `3-8 s` age) |
-| **`4.8 kbps`** | `011` | `-126 dBm` | **`442.8 ms`** | **`~390–420 B/s`** | **Async Ping-Pong Mailbox + `<=200 B` Coalescing** (`316 B` = `695 ms`; `+5 dB` vs `19.2k`) |
-| **`9.6 kbps`** | `100` | **`-124 dBm`** | **`282.8 ms`** | **`~610–640 B/s`** | **Async Interleaving (`~1.24–1.35 s` refresh at Max-Sat; `+3 dB` vs `19.2k`)** |
-| **`19.2 kbps`**| `101` | **`-121 dBm`** | **`186.7 ms`** | **`~920–990 B/s`** | **Standard Production Baseline** (`~1 Hz` full 3-constellation up to Max-Sat) |
+| **`2.4 kbps`** | `010` | `-129 dBm` | `~1,180 ms` *(est.)* | `~110-160 B/s` | Unusable for multi-constellation RTK (`+2-3 dB` over `4.8k` vs `3-8 s` age) |
+| **`4.8 kbps`** | `011` | `-126 dBm` | **`442.8 ms`** | **`~390-420 B/s`** | **Async Ping-Pong Mailbox + `<=200 B` Coalescing** (`316 B` = `695 ms`; `+5 dB` vs `19.2k`) |
+| **`9.6 kbps`** | `100` | **`-124 dBm`** | **`282.8 ms`** | **`~610-640 B/s`** | **Async Interleaving (`~1.24-1.35 s` refresh at Max-Sat; `+3 dB` vs `19.2k`)** |
+| **`19.2 kbps`**| `101` | **`-121 dBm`** | **`186.7 ms`** | **`~920-990 B/s`** | **Standard Production Baseline** (`~1 Hz` full 3-constellation up to Max-Sat) |
 | **`38.4 kbps`**| `110` | `-118 dBm` | `~82 ms` *(est.)* | `~1,800 B/s` | Bench / High-rate telemetry (`500 kHz` BW) |
 | **`62.5 kbps`**| `111` | `-115 dBm` | `~57 ms` *(est.)* | `~2,800 B/s` | Short range / Line of sight only |
 
@@ -276,9 +276,9 @@ Raw bytes lie in `0x80 .. 0xF5` (`>= 128`, representing `-128 dBm .. -11 dBm`), 
 
 ### 7.3 Consolidated Macro-Cycle Synchronization (`v0.8.12` Architecture 2B)
 Never issue `C0 C1 C2 C3 00 02` blindly during active reception, during single-subpacket RF TX (`< s_tx_air_busy_until_ms`), or when a Mode 3 rate-switch / rollback is due:
-1. **Consolidated `Second 0` Post-Uplink Poll (`sf_sec == 0`):** Firmware `v0.8.12` removes `end_of_sec_gap` completely so `Seconds 1..(macro_cycle_s - 1)` stay **100% unbroken Base downlink**. One RSSI query fires per macro-cycle right after the Rover's `Second 0` uplink TX completes (`now >= s_tx_air_busy_until_ms`, `sf_ms` in `680..920 ms`), leaving **`80–320 ms`** margin before `Second 1` (plus `idle_link_probe` pre-cutoff `< 390 ms` when link is idle `> 3 s`, and `unsynced_gap` prior to GPS lock).
+1. **Consolidated `Second 0` Post-Uplink Poll (`sf_sec == 0`):** Firmware `v0.8.12` removes `end_of_sec_gap` completely so `Seconds 1..(macro_cycle_s - 1)` stay **100% unbroken Base downlink**. One RSSI query fires per macro-cycle right after the Rover's `Second 0` uplink TX completes (`now >= s_tx_air_busy_until_ms`, `sf_ms` in `680..920 ms`), leaving **`80-320 ms`** margin before `Second 1` (plus `idle_link_probe` pre-cutoff `< 390 ms` when link is idle `> 3 s`, and `unsynced_gap` prior to GPS lock).
 2. **Cold-Boot `pkt_raw == 0x00` Acceptance (`test/_048` Fix):** Prior to receiving the first RF packet after boot/reset, the E220 returns `0x00` in the `pkt_raw` byte of `C1 00 02 <noise> 00` (`5 B`). Both Stage `0b` (`prefix_mismatch`) and `allow_late_rssi` accept `(pkt_raw == 0x00 || (pkt_raw >= 0x80 && pkt_raw <= 0xF6))` while `e220_record_rssi_reply()` updates `noise_floor_dbm` immediately and preserves `rssi_valid` strictly for real packets (`rx_bytes_total > 0 && pkt_raw >= 0x80`).
-3. **Bounded Intercept & Clock Discipline:** Stage 1 (`Test 4`) proved E220 Mode 0 queries answer in `4.7–6.0 ms` after `>= 20 ms` turnaround. Keep `E220_RSSI_REPLY_TIMEOUT_MS = 95 ms` and expire any active query at `sf_ms >= 990 ms`, clear `isr_aux_fall_us = 0` when unmasking `e220_suppress_aux_isr`, reject `0x80` (`-128 dBm`) noise glitches and carrier-contaminated noise (`cand_noise_dbm > -65` within `8 dB` of `cand_pkt_dbm`), and discipline ESP32 UTC clock `< 5 ms` via `$GNRMC` with `Serial1` RX backlog guarding.
+3. **Bounded Intercept & Clock Discipline:** Stage 1 (`Test 4`) proved E220 Mode 0 queries answer in `4.7-6.0 ms` after `>= 20 ms` turnaround. Keep `E220_RSSI_REPLY_TIMEOUT_MS = 95 ms` and expire any active query at `sf_ms >= 990 ms`, clear `isr_aux_fall_us = 0` when unmasking `e220_suppress_aux_isr`, reject `0x80` (`-128 dBm`) noise glitches and carrier-contaminated noise (`cand_noise_dbm > -65` within `8 dB` of `cand_pkt_dbm`), and discipline ESP32 UTC clock `< 5 ms` via `$GNRMC` with `Serial1` RX backlog guarding.
 
 ---
 
@@ -427,5 +427,5 @@ Never pass raw E220 UART output directly to a downstream GNSS receiver or parser
 | **`9.6k -> 4.8k` switch fails (`ACK #1 @ 0 ms` missed, single backup drops) or `[E220 RX BURST] 5 B` spills across `.000 s`.** | Base `0 ms` ACK hits NMEA-lagged Rover `Second 0` turnaround; `65 ms` RSSI timeout is shorter than `70-85 ms` E220 reply; `35 ms` `Regime A` guard under-paces at `<= 9.6k`. | Upgrade to `v0.8.11+` + `e220_pacer.py v3.6.5+` (`80/260/440/620 ms` 4-ACK `Second 1` train, `95 ms` / `.990 s` RSSI gate). |
 | **Telemetry shows `Bat:0% (0.00V)` and `Hdg: 0.0deg [NONE]` while Rover screen is valid.** | Telemetry state fed from Core 0 before Core 1 attaches PMIC battery and woods fallback heading. | Move `e220_feed_telemetry_state(&ui_state)` to Core 1 post-sensor-fusion (Section 9.4). |
 | **Telemetry shows `ANT2:SLV_FIX` while Rover header says `HDG HLD`.** | `ant2_fix_type` populated from standalone `$GPGGAH` instead of moving baseline. | Align `ant2_fix_type` strictly with `heading_source` (Section 9.3). |
-| **`Â°` characters appear in console logs.** | Non-UTF-8 terminal interpreting 2-byte UTF-8 degree symbol (`0xC2 0xB0`). | Use 7-bit ASCII `deg` in scripts and firmware logging (Section 11.1). |
+| **`0xC2 0xB0` characters appear in console logs.** | Non-UTF-8 terminal interpreting 2-byte UTF-8 degree symbol (`0xC2 0xB0`). | Use 7-bit ASCII `deg` in scripts and firmware logging (Section 11.1). |
 | **`ls ~/rover_logs` returns `No such file or directory` on Base Pi.** | Service runs as root; logs created in `/root/rover_logs`. | Update to `e220_pacer.py v3.3.1+` (auto-detects user `/home` and links directory). |

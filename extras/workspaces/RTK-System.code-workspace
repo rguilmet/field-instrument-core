@@ -1,0 +1,25 @@
+{
+  "folders": [
+    {
+      "name": "RTK_Rover (ESP32-S3 + RTKBase)",
+      "path": "../../../../RTK_Rover"
+    },
+    {
+      "name": "Field_Instrument_Core (Shared Core)",
+      "path": "../.."
+    },
+    {
+      "name": "RTK-Rover-Mobile (Android FICP)",
+      "path": "../../../../../Android/RTK-Rover-Mobile"
+    },
+    {
+      "name": "Field_Instrument_Reference (Datasheets)",
+      "path": "../../../../Field_Instrument_Reference"
+    }
+  ],
+  "settings": {
+    "files.eol": "\n",
+    "files.trimTrailingWhitespace": true,
+    "editor.insertSpaces": true
+  }
+}

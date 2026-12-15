@@ -1,8 +1,8 @@
 # Plan 3: Cyber-Physical, Cloud, Open-Source & Build Acceleration Roadmap
 
 > [!NOTE]
-> **Status:** IN PROGRESS (3A-3C COMPLETE; 3D PLANNED)  
-> **Document Version:** `1.3.0`  
+> **Status:** COMPLETE (3A-3D COMPLETE; GATES R1-R4 PASS)  
+> **Document Version:** `1.4.0`  
 > **Last Updated:** `2026-12-15`  
 > **Scope:** `Field_Instrument_Core`, `Field_Instrument_Reference`, `RTK_Rover` (+ `RTKBase` Raspberry Pi Linux LoRa daemon), `Magnetic_Field_Scanner`, `Differential_Pressure_Meter`, `RTK-Rover-Mobile` (`fic-ble-sdk`), `space-weather-monitor`, global Antigravity plugin (`<USER_HOME>/.gemini/config/plugins/rguilmet-engineering/`), and `engineering-blueprint`.  
 > **Related Plans:** [`plan_1_web_portal_ota_and_power.md`](plan_1_web_portal_ota_and_power.md) (`COMPLETE`) | [`plan_2_repo_alignment_and_template.md`](plan_2_repo_alignment_and_template.md) (`COMPLETE`)
@@ -131,13 +131,22 @@ Created and published **`C:\dev\engineering-blueprint`** (`https://github.com/rg
 
 ---
 
-### Sub-Plan 3D (Session #4) -- Portfolio Rollout & Open-Source Hygiene
-**Model / Effort:** `Orchestrator Neon (Medium)` (or `Orchestrator Neon (High)`) | **Escalate (2-strike):** `Orchestrator Carbon`
+### Sub-Plan 3D (Session #4) -- Portfolio Rollout & Open-Source Hygiene -- COMPLETE
+**Model / Effort:** `Orchestrator Neon (High)` | **Escalate (2-strike):** `Orchestrator Carbon`
 
-1. Sync `check_secrets.py v2.0.0` across `Field_Instrument_Core`, `RTK_Rover`, `Magnetic_Field_Scanner`, `Differential_Pressure_Meter`, `RTK-Rover-Mobile`, `space-weather-monitor`, and `Field_Instrument_Reference`.
-2. Add missing `LICENSE` and `CITATION.cff` to `RTK-Rover-Mobile`, plus `CITATION.cff` and clear dual software / CAD-doc (`CC-BY-4.0`) attribution notes across all public instrument repos.
-3. Update `Field_Instrument_Reference` `LICENSE` / `README.md` with the explicit Third-Party Vendor Copyright & Interoperability Reference Notice, and verify zero duplicate vendor PDFs remain tracked inside `RTK_Rover/docs/`.
-4. Align `space-weather-monitor` and `RTKBase` deployment docs/scripts (`e220_pacer.py` `--self-test` & `stage2_bench_verify.py --self-test`) onto the global plugin & `engineering-blueprint` standards, and generate saved Multi-Root `.code-workspace` manifests (`RTK-System.code-workspace`).
+1. **Secrets & Hook Synchronization (`check_secrets.py v2.0.0` + `install_git_hooks.py v1.2.0`):**
+   - Synced `check_secrets.py v2.0.0` and active `.git/hooks/pre-push` hooks across all 7 workspace repositories (`Field_Instrument_Core`, `RTK_Rover`, `Magnetic_Field_Scanner`, `Differential_Pressure_Meter`, `RTK-Rover-Mobile`, `space-weather-monitor`, `Field_Instrument_Reference`), matching `engineering-blueprint` (`v1.0.0`).
+   - Scrubbed non-placeholder `ntrip_password` defaults in `RTK_Rover` (`README.md`, `settings.json`, `examples/settings.sample.json`), and scrubbed RFC1918 IPv4 literals in `Magnetic_Field_Scanner` (`plan_1_fic_observability_and_remote_control.md`) and `space-weather-monitor` (`tests/sanitize.test.js` -> RFC 5737 `192.0.2.50`).
+2. **Licensing, Creator Attribution (`CITATION.cff`) & Pure 7-Bit ASCII Docs:**
+   - Added missing dual `MIT`/`CC-BY-4.0` `LICENSE`, `.gitattributes`, and `CITATION.cff` (`Roland Guilmet / rguilmet`) to `RTK-Rover-Mobile` (`v0.5.23`), plus `CITATION.cff` and dual software (`MIT` / `GPL-3.0`) + docs/CAD (`CC-BY-4.0`) attribution sections across `Field_Instrument_Core` (`v1.4.0`), `RTK_Rover` (`v0.16.0`), `Magnetic_Field_Scanner` (`v6.2.1`), `Differential_Pressure_Meter` (`v0.3.2`), `space-weather-monitor` (`v8.21.2`), and `Field_Instrument_Reference` (`v1.1.0`).
+   - Normalized all tracked `.md`, `.cff`, `.txt`, and `LICENSE` files across all 8 public repositories to pure 7-bit ASCII.
+3. **Vendor PDF Consolidation (`Field_Instrument_Reference`):**
+   - Updated `Field_Instrument_Reference` `LICENSE` and `README.md` with the explicit Third-Party Vendor Copyright & Interoperability Reference Notice (including NDA & takedown policies) and `CITATION.cff`.
+   - Migrated the remaining 4 Waveshare 3.5B vendor PDFs out of `RTK_Rover/docs/` into `Field_Instrument_Reference/datasheets/Waveshare-ESP32-S3-Touch-LCD-3.5B/` (`10` files total), leaving zero vendor PDFs in `RTK_Rover`.
+4. **Domain Alignment & Multi-Root Workspaces:**
+   - Aligned `space-weather-monitor` (`AGENTS.md`, `README.md`, `.gitignore`, `tests/sanitize.test.js`) onto `rguilmet-engineering` and `engineering-blueprint` standards while explicitly retaining JS ESM (`npm run verify` `119/119` tests passing).
+   - Aligned `RTKBase` deployment artifacts in `RTK_Rover/scripts/` onto `linux-sbc-systemd.md` (`e220_pacer.py v3.8.0` with `os.fsync` atomic JSON + `--self-test` + `--dry-run`, `stage2_bench_verify.py v1.0.4 --self-test` `7/7`, `e220-pacer.env.example`, `e220-pacer.service` `NoNewPrivileges=true`, `update_e220_pacer.sh --dry-run`).
+   - Generated saved Multi-Root `.code-workspace` manifests (`RTK-System.code-workspace`, `Field-Instruments-Portfolio.code-workspace`, and tracked portable `Field_Instrument_Core/extras/workspaces/RTK-System.code-workspace`).
 
 ---
 
@@ -148,7 +157,7 @@ Created and published **`C:\dev\engineering-blueprint`** (`https://github.com/rg
 | **`R1` Build Speed & Smart CI Gate** | `3A` | **PASS** -- `ccache 4.14.4` + persistent `--build-path` active; doc-only `ci_compile_all.ps1` finished in `3.87 s` (`< 10 s`); `--clean` `ccache`-warm rebuild `2.22x` (`99.7%` hits); incremental warm `-Target All -Force` `~12.1x-16.5x` per-sketch with `0` warnings and `DRAM0 17%-23%` (`<= 25%`). |
 | **`R2` Global Plugin & Cloud Secret Gate** | `3B` | **PASS** -- `rguilmet-engineering` (`rules/AGENTS.md` `2,995 B` + 6 skills) active via `GetAllPlugins` across `Arduino`, `Android`, and `dev`; `<ARDUINO_SKETCHBOOK>/AGENTS.md` decoupled (`0` `RTK_Rover/GEMINI.md` imports); `check_secrets.py v2.0.0` `[PASS] 100% CLEAN` (`157` files), `run_tests.py v1.5.0` `8/8` tests + C++17 `-Wall -Wextra -Werror` syntax pass, `ci_compile_all.ps1 -Target All` passed in `4.54 s`. |
 | **`R3` Playbook Completeness Gate** | `3C` | **PASS** -- `C:\dev\engineering-blueprint` (`v1.0.0`, `https://github.com/rguilmet/engineering-blueprint`, commit `b44c225`) pushed cleanly to `origin/main`; `verify_blueprint.py v1.0.0` passed (`48` required files, pure 7-bit ASCII & LF check across `71` files, `CITATION.cff` keys, `py_compile` on `4` Python files, `daemon_template.py --self-test`); `check_secrets.py v2.0.0` `[PASS] 100% CLEAN` (`71` files). |
-| **`R4` Portfolio Hygiene Gate** | `3D` | Every public repo has `LICENSE`, `CITATION.cff`, `check_secrets.py v2.0.0`, active `.git/hooks/pre-push`, pure 7-bit ASCII docs, and clean `git status -sb` on `main...origin/main`. |
+| **`R4` Portfolio Hygiene Gate** | `3D` | **PASS** -- All `8/8` public repos (`Field_Instrument_Core`, `RTK_Rover`, `Magnetic_Field_Scanner`, `Differential_Pressure_Meter`, `RTK-Rover-Mobile`, `space-weather-monitor`, `Field_Instrument_Reference`, `engineering-blueprint`) verified with `LICENSE`, `CITATION.cff`, `check_secrets.py v2.0.0` `[PASS] 100% CLEAN`, active `.git/hooks/pre-push`, pure 7-bit ASCII docs, `0` vendor PDFs in `RTK_Rover/docs/`, `e220_pacer.py --self-test` + `stage2_bench_verify.py --self-test` (`7/7`), `space-weather-monitor` `npm run verify` (`119/119`), `ci_compile_all.ps1 -Target All`, valid `.code-workspace` JSON, and clean `main...origin/main`. |
 
 ---
 
@@ -190,7 +199,7 @@ Read <ARDUINO_SKETCHBOOK>/libraries/Field_Instrument_Core/docs/plans/plan_3_ecos
 4. Create all 4 clean starter scaffolds (Embedded Firmware, Linux SBC systemd Daemon, Android Companion, Web/Cloud App), run check_secrets.py v2.0.0 ([PASS] 100% CLEAN), verify Gate R3, update plan_3_ecosystem_engineering_roadmap.md (mark 3C COMPLETE and Gate R3 PASS), and commit/push.
 ```
 
-### Session #4 (Sub-Plan 3D -- Portfolio Rollout & Open-Source Hygiene)
+### Session #4 (Sub-Plan 3D -- COMPLETE)
 
 Open a new conversation in `<ARDUINO_SKETCHBOOK>` with **`Orchestrator Neon (Medium)`** (or **`Orchestrator Neon (High)`**) selected and paste:
 

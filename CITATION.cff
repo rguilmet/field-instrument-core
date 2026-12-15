@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+title: "Field_Instrument_Core: Shared ESP32-S3 BSP, Sensor, Display, BLE FICP & Observability Library"
+message: "If you use this library, protocol specification, or toolchain utilities, please cite it using the metadata below. Code is MIT licensed (retaining upstream Apache-2.0 / ESPRESSIF MIT where noted); authored documentation is CC-BY-4.0 licensed."
+type: software
+authors:
+  - family-names: "Guilmet"
+    given-names: "Roland"
+    alias: "rguilmet"
+repository-code: "https://github.com/rguilmet/field-instrument-core"
+url: "https://github.com/rguilmet/field-instrument-core"
+license: "MIT"
+version: "1.4.0"
+date-released: "2026-12-15"
+keywords:
+  - "esp32-s3"
+  - "freertos"
+  - "lvgl"
+  - "ble"
+  - "field-instrument"
