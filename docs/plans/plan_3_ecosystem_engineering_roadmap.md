@@ -1,0 +1,152 @@
+# Plan 3: Cyber-Physical, Cloud, Open-Source & Build Acceleration Roadmap
+
+> [!NOTE]
+> **Status:** PLANNED (Multi-Session Master Roadmap: Sub-Plans 3A -> 3D)  
+> **Document Version:** `1.0.0`  
+> **Last Updated:** `2026-12-15`  
+> **Scope:** `Field_Instrument_Core`, `Field_Instrument_Reference`, `RTK_Rover` (+ `RTKBase` Raspberry Pi Linux LoRa daemon), `Magnetic_Field_Scanner`, `Differential_Pressure_Meter`, `RTK-Rover-Mobile` (`fic-ble-sdk`), `space-weather-monitor`, global Antigravity plugin (`<USER_HOME>/.gemini/config/plugins/rguilmet-engineering/`), and `engineering-blueprint`.  
+> **Related Plans:** [`plan_1_web_portal_ota_and_power.md`](plan_1_web_portal_ota_and_power.md) (`COMPLETE`) | [`plan_2_repo_alignment_and_template.md`](plan_2_repo_alignment_and_template.md) (`COMPLETE`)
+
+---
+
+## 1. Vision & 5-Tier Cyber-Physical System Architecture
+
+This roadmap evolves the lessons proven across `Field_Instrument_Core`, `RTK_Rover`, `Magnetic_Field_Scanner`, `Differential_Pressure_Meter`, `RTK-Rover-Mobile`, and `space-weather-monitor` into a unified, AI-collaborative **5-Tier Cyber-Physical Engineering Platform**:
+
+1. **Tier 1 -- Embedded Real-Time MCU (`ESP32-S3` / FreeRTOS / LVGL v9 / `Field_Instrument_Core`):**
+   - Dual-core isolation (Core `0` acquisition/radios, Core `1` LVGL/audio/Loop FS owner), `<= 25%` static `DRAM0`, scoped Octal PSRAM UI allocation, `FICLOG L1` structured telemetry + `fic_device_life` `RTC_NOINIT` crash breadcrumbs, Web Portal v2 offline SPA, dual-layer `FIC_APP_TAG` OTA, and `fic_cmd_router` + `fic_ui_sim` virtual UI injection.
+2. **Tier 2 -- Linux SBC / Base Station & Edge Gateways (`RTKBase` Raspberry Pi):**
+   - **Current `RTKBase` Coverage:**
+     - Instrument-coupled Architecture 2B LoRa base-station daemon and deployment reside in `RTK_Rover/scripts/` (`e220_pacer.py v3.7.1`, `e220-pacer.service` reading `/etc/default/e220-pacer`, LF-enforced `update_e220_pacer.sh`, `set_e220_power.py v1.1.0`, and `stage2_bench_verify.py v1.0.3` `--mode pi-bench` / `pi-feeder`).
+     - Shared receiver/radio provisioning & RF spectrum utilities live in `Field_Instrument_Core/extras/tools/` (`um98x/setup_um98x.py v1.3.0 --device um980` for the RTKBase GNSS receiver, plus `e220/{setup_e220.py, scan_e220_channels.py, bench_e220_multirate.py, test_e220_link.py}` supporting both Raspberry Pi BCM GPIO lines and USB-FTDI serial adapters).
+     - Private base monument coordinates, SSH hostnames, NTRIP mountpoint credentials, and callsigns remain strictly isolated in `RTK_Rover_Private` and Pi `/etc/default/e220-pacer`.
+   - **Standardized Future Gateway Pattern:** Codify `EnvironmentFile=/etc/default/<svc>`, `Restart=on-failure`, least-privilege service accounts, atomic `.tmp -> os.replace()` runtime state files, structured `journald` / `FICLOG`-compatible KPI logs, and offline `--self-test` verification without requiring physical GPIO pins on developer workstations.
+3. **Tier 3 -- Mobile Companion (`Android` / Kotlin / Jetpack Compose / BLE `FICP`):**
+   - `RTK-Rover-Mobile` and the extracted `fic-ble-sdk` (`FICP` `0xAA 0x55` + `CRC16-CCITT` framing), structured to scale cleanly across future instruments without duplicating transport or state-sync code.
+4. **Tier 4 -- Web, Desktop & Cloud Infrastructure (`space-weather-monitor`, Web Portal v2 SPA, `Cloudflare` / `GCP` / `AWS` / `Azure`):**
+   - Offline-first field SPAs paired with zero-trust, rate-limited edge/cloud ingestion and static/cached delivery architectures that prevent denial-of-wallet risk on open-source public deployments.
+5. **Tier 5 -- Electrical & Parametric Mechanical Co-Design:**
+   - Pin, power, and parallel I2C pull-up budgets in `docs/schematics/`; dual-representation `CadQuery` + `OpenSCAD` Manifold enclosures (`0.0000 mm^3` hardware interference gate, STEP AP214, AutoCAD R2010 DXF); and `Field_Instrument_Reference` vendor datasheet archives paired with authored `2-4 KB` Markdown register & quirk digests (such as [`e220-reference.md`](../e220-reference.md)).
+
+---
+
+## 2. Antigravity Customization & Multi-Environment Workspace Organization
+
+### 2.1 3-Layer Customization Hierarchy
+To prevent project-specific rules (`RTK_Rover` `UM982`/`E220`/COGO constraints) from crowding Antigravity's `24 KB` per-file / `20,000`-token aggregate always-on rule budget across sibling projects, standardize on three clean layers:
+
+| Layer | Location | Token Behavior | What Lives Here |
+| :--- | :--- | :--- | :--- |
+| **1. Global Personal Plugin** | `<USER_HOME>/.gemini/config/plugins/rguilmet-engineering/` | Slim `rules/AGENTS.md` (`~2-3 KB`) always on; `skills/` loaded strictly on demand via progressive disclosure | Universal engineering standards, `eng-session-handoff`, `eng-project-bootstrap`, `agy-session-metrics`, `cad-enclosure-pipeline`, `fic-firmware-release`, `fic-bench-triage` |
+| **2. Domain / Repo Rules** | `<Repo>/AGENTS.md` or `GEMINI.md` | Active only inside matching directory trees | `<ARDUINO_SKETCHBOOK>/AGENTS.md` (ESP32-S3 / `Field_Instrument_Core` shared invariants only); `RTK_Rover/GEMINI.md` (`UM982 CRC24Q`, `E220 AUX`, WGS84 `double` only) |
+| **3. Ephemeral Repo `.agents/`** | `<Repo>/.agents/` (`.gitignore`'d) | Loaded manually during handoffs / audits | Live `session_handoff.md`, `hyper-context-anchor.md`, `metrics/session_scorecard.csv` (never copy-pasted skill scripts) |
+
+### 2.2 Directory & Multi-Root Workspace Layout
+* **Current Laptop (Zero Toolchain Disruption):** Keep `Field_Instrument_Core` inside `<ARDUINO_SKETCHBOOK>/libraries/` so Arduino IDE 2.x and `arduino-cli` resolve `<Field_Instrument_Core.h>` natively. Pair cross-stack repositories (`RTK_Rover` + `Field_Instrument_Core` + `RTK-Rover-Mobile`) via saved VS Code / Antigravity `.code-workspace` files.
+* **Future Workstation Migration (`C:\dev\`):** Consolidate repositories under `C:\dev\{engineering-blueprint, embedded\arduino, mobile, apps}` with Arduino `sketchbook.path` pointed to `C:\dev\embedded\arduino`, establishing one clean top-level Windows Defender exclusion and backup boundary.
+
+---
+
+## 3. Phased Multi-Session Execution Roadmap (Sub-Plans 3A -> 3D)
+
+### Sub-Plan 3A (Session #1) -- Fast Build & Smart Cross-Project CI (`ci_compile_all.ps1 v2.0`)
+**Model / Effort:** `Orchestrator Neon (High)` | **Escalate (2-strike):** `Orchestrator Carbon` or `Orchestrator Opus`
+
+1. **Compiler Object Cache (`ccache` / `sccache`) + `platform.local.txt`:**
+   - Install `ccache` cleanly and add a non-destructive `platform.local.txt` inside the `esp32 3.3.12` core folder (never overwritten by routine sketch changes) so ~550 shared `LVGL` and `Field_Instrument_Core` `.o` objects reuse content-addressed cache hits across `CoreSmoke_35B`, `RTK_Rover`, `Magnetic_Field_Scanner`, and `Differential_Pressure_Meter`.
+2. **Persistent `--build-path` & Windows Defender Exclusions:**
+   - Update [`extras/ci_compile_all.ps1`](../../extras/ci_compile_all.ps1) to pass per-target persistent `--build-path C:\ArduinoBuildCache\sketches\<Label>` instead of ephemeral `%LOCALAPPDATA%\Temp\arduino\sketches` folders, paired with explicit PowerShell Windows Defender exclusion commands for `C:\ArduinoBuildCache` and `Arduino15\packages\esp32\tools`.
+3. **Git Diff Smart Skipping & 2-Stage Funnel:**
+   - Default `-Jobs 2` (safe under the `25 GB` Windows commit limit).
+   - Inspect changed paths vs. `HEAD` / upstream in `ci_compile_all.ps1`: when zero `.ino`, `.c`, `.cpp`, `.h`, `.hpp`, `lv_conf.h`, `partitions.csv`, or `library.properties` files changed (and `-Force` is not set), skip heavy `arduino-cli` builds while continuing to enforce `check_secrets.py`, `run_tests.py`, and `py_compile`.
+   - Standardize the 2-stage development funnel: fast `xtensa-esp32s3-elf-g++ -fsyntax-only` + single-target (`CoreSmoke_35B`) inner loop during active coding, reserving `-Target All` for release sign-off.
+4. **Benchmark & Release:** Measure and record cold build, warm cached build, and doc-only skip timings, then commit and push `Field_Instrument_Core`.
+
+> **[MODEL / EFFORT CHECKPOINT]** Start Sub-Plan 3B in a fresh session with **`Orchestrator Neon (High)`** (or **`Orchestrator Carbon (High)`**).
+
+---
+
+### Sub-Plan 3B (Session #2) -- Global Engineering Plugin, Generalized Skills & Cloud/IoT `check_secrets.py v2.0.0`
+**Model / Effort:** `Orchestrator Neon (High)` (or `Orchestrator Carbon (High)`) | **Escalate (2-strike):** `Orchestrator Carbon` or `Orchestrator Opus`
+
+1. **Author Global Personal Plugin (`<USER_HOME>/.gemini/config/plugins/rguilmet-engineering/`):**
+   - Create `plugin.json` and slim universal `rules/AGENTS.md` (`~2-3 KB`).
+   - Author generalized progressive-disclosure skills:
+     - `eng-session-handoff`: Multi-repo status, tiered docs sync, metrics logging, and secret gate across Embedded, Linux SBC, Android, Python, and Web/Cloud repos.
+     - `eng-project-bootstrap`: Standard starter repo scaffolding (`.gitignore`, `.gitattributes`, `check_secrets.py`, `install_git_hooks.py`, `CITATION.cff`, `LICENSE`, `CHANGELOG.md`).
+     - `fic-firmware-release`: Parameterized for any `Field_Instrument_Core` ESP32-S3 instrument (`RTK`, `MFS`, `DPM`, future boards) with configurable `COM` port and `FW_SEMVER` symbol.
+     - `fic-bench-triage`: Shared `FICLOG L1`, `triage-bundle`, `DRAM0`, and `I2C` recovery playbook with optional `RTKBase` / `E220` / `UM982` module guidance.
+     - `cad-enclosure-pipeline`: Reusable `CadQuery` + `OpenSCAD` Manifold + STEP AP214 + DXF R2010 + interference audit skill.
+2. **Decouple Sketchbook Rules:**
+   - Trim `<ARDUINO_SKETCHBOOK>/AGENTS.md` to shared `Field_Instrument_Core` / ESP32-S3 rules only and remove the global `@[...]` import of `RTK_Rover/GEMINI.md` so `RTK_Rover`-specific constraints apply strictly inside `RTK_Rover/`.
+3. **Upgrade Canonical `check_secrets.py -> v2.0.0`:**
+   - Extend `extras/project_template/scripts/check_secrets.py` (and `Field_Instrument_Core/scripts/check_secrets.py`) with detection for:
+     - **GCP / Firebase:** API keys, service-account JSON credential blocks, OAuth client secrets, `google-services.json` / `firebase_options.dart`.
+     - **Cloudflare:** API / Tunnel tokens, `.dev.vars`, `wrangler` secret dumps.
+     - **Azure & AWS:** Storage connection strings / SAS tokens, long-term & STS access keys, `terraform.tfstate`.
+     - **Linux SBC / IoT Edge (`RTKBase` & Gateways):** Private SSH keys, `.env*` files, `/etc/default/*` credential exports, MQTT/NTRIP/Bearer tokens, and private IP/hostname leaks.
+   - Verify with expanded unit tests in `extras/unit_tests/run_tests.py`.
+
+> **[MODEL / EFFORT CHECKPOINT]** Start Sub-Plan 3C in a fresh session with **`Orchestrator Carbon (High)`** (optional `/grill-me` kickoff to finalize license and architecture edge cases).
+
+---
+
+### Sub-Plan 3C (Session #3) -- Cyber-Physical, Cloud & Open-Source Engineering Playbook (`engineering-blueprint`)
+**Model / Effort:** `Orchestrator Carbon (High)` | **Escalate (2-strike):** `Orchestrator Opus`
+
+Create a dedicated, version-controlled **`<DEV_ROOT>/engineering-blueprint`** repository establishing reusable standards and templates:
+
+1. **Guiding Principles & AI-Collaborative Engineering:**
+   - Glass-Box observability (`HEALTH` JSON, deterministic snapshots, virtual UI/input injection, offline `--self-test`), root-cause verification at physical/binary boundaries, CAD/PCB/firmware/protocol single-source-of-truth datums, and strict code/data/secret isolation.
+2. **Multi-Domain Style Guides:**
+   - **Embedded C/C++17 (`ESP32-S3`/FreeRTOS/LVGL):** `DRAM0 <= 25%`, scoped PSRAM allocation, core/priority separation, `LV_USE_FLOAT = 0`, 64-bit geodesy, pure 7-bit ASCII, `0` warnings, `<= 800` lines/file.
+   - **Linux SBC / Edge Daemon (`RTKBase` Raspberry Pi Pattern):** Python/`systemd` `EnvironmentFile` isolation, LF line endings, atomic state writes, hardware-free `--self-test` mode, structured logs.
+   - **Python 3 Tooling:** Stdlib-first CI utilities, `__filename__`/`__version__` startup banner, `--dry-run` defaults on mutating tools.
+   - **Mobile (`Kotlin`/Jetpack Compose/BLE) & Web/Cloud (`TypeScript`/Vite/`space-weather-monitor`):** Protocol SDK modules, unidirectional state snapshots, offline/edge resilience.
+   - **Electrical & Mechanical Co-Design:** Schematic/power/pull-up checklists and `CadQuery` + `OpenSCAD` B-Rep/CSG parity.
+3. **Reusable Design Pattern Toolbox:**
+   - `FICLOG L1` + `device_life`, dual-transport command router + virtual UI sim + visible magenta `REM` consent indicator, lock-free cross-core handshakes, dual-layer `FIC_APP_TAG` + signed WAN OTA, and `FICP` binary framing.
+4. **IoT-to-Cloud Zero-Trust & FinOps Cybersecurity Architecture:**
+   - Per-device identity & scoped gateway tokens (never shipping master cloud API keys in MCU flash/`settings.json`), Ed25519/ECDSA signed WAN OTA manifests + TLS root bundle validation (`esp_crt_bundle_attach`), separation of read-only telemetry from physical-consent control paths, least-privilege `Cloudflare` / `GCP` / `AWS` / `Azure` gateways, edge rate-limiting & budget caps (denial-of-wallet defense for open-source web apps), and SBOM/dependency lockfile pinning.
+5. **Open-Source Licensing, Creator Recognition & Reference Caches:**
+   - **Multi-Layer License Rubric:** Permissive (`MIT` or `Apache-2.0` + `NOTICE`) for reusable cores/SDKs vs. copyleft (`GPLv3`) for turnkey instruments; explicit **`CC-BY-4.0` / `CERN-OHL`** attribution terms for 3D mechanical CAD (`STEP`/`STL`) and authored hardware documentation.
+   - **Creator Attribution:** Standard `CITATION.cff` templates enabling GitHub *"Cite this repository"* metadata alongside contributor guidelines.
+   - **Vendor Reference Cache Standard (`Field_Instrument_Reference`):** Authored index/notes licensed permissively while marking vendor `datasheets/` & `articles/` under an explicit Third-Party Vendor Copyright & Interoperability Reference Notice (excluding NDA docs to private repos), paired with `2-4 KB` authored Markdown register digests.
+6. **Multi-Domain Starter Scaffolds:** Clean project templates for Embedded Firmware, Linux SBC `systemd` Daemon, Android Companion, and Web/Cloud App.
+
+> **[MODEL / EFFORT CHECKPOINT]** Start Sub-Plan 3D in a fresh session with **`Orchestrator Neon (Medium)`** (or **`Orchestrator Neon (High)`**).
+
+---
+
+### Sub-Plan 3D (Session #4) -- Portfolio Rollout & Open-Source Hygiene
+**Model / Effort:** `Orchestrator Neon (Medium)` (or `Orchestrator Neon (High)`) | **Escalate (2-strike):** `Orchestrator Carbon`
+
+1. Sync `check_secrets.py v2.0.0` across `Field_Instrument_Core`, `RTK_Rover`, `Magnetic_Field_Scanner`, `Differential_Pressure_Meter`, `RTK-Rover-Mobile`, `space-weather-monitor`, and `Field_Instrument_Reference`.
+2. Add missing `LICENSE` and `CITATION.cff` to `RTK-Rover-Mobile`, plus `CITATION.cff` and clear dual software / CAD-doc (`CC-BY-4.0`) attribution notes across all public instrument repos.
+3. Update `Field_Instrument_Reference` `LICENSE` / `README.md` with the explicit Third-Party Vendor Copyright & Interoperability Reference Notice, and verify zero duplicate vendor PDFs remain tracked inside `RTK_Rover/docs/`.
+4. Align `space-weather-monitor` and `RTKBase` deployment docs/scripts (`e220_pacer.py` `--self-test` & `stage2_bench_verify.py --self-test`) onto the global plugin & `engineering-blueprint` standards, and generate saved Multi-Root `.code-workspace` manifests (`RTK-System.code-workspace`).
+
+---
+
+## 4. Master Verification Gates (`R1..R4`)
+
+| Gate | Sub-Plan | Pass Criteria |
+| :--- | :--- | :--- |
+| **`R1` Build Speed & Smart CI Gate** | `3A` | `ccache` + persistent `--build-path` active; doc-only `ci_compile_all.ps1` run finishes in `< 10 s`; warm C++ rebuild shows measurable multi-x speedup; `-Target All -Force` passes `0` warnings and `DRAM0 <= 25%`. |
+| **`R2` Global Plugin & Cloud Secret Gate** | `3B` | Global plugin active across `Arduino`, `Android`, and `dev`; `RTK_Rover/GEMINI.md` no longer loaded in non-Rover repos; `check_secrets.py v2.0.0` unit tests pass on GCP/Cloudflare/Azure/AWS/Linux-SBC vectors. |
+| **`R3` Playbook Completeness Gate** | `3C` | `engineering-blueprint` repo committed cleanly with zero secrets (`check_secrets.py v2.0.0` `[PASS] 100% CLEAN`) and all 4 domain scaffolds + cybersecurity + licensing guides present. |
+| **`R4` Portfolio Hygiene Gate** | `3D` | Every public repo has `LICENSE`, `CITATION.cff`, `check_secrets.py v2.0.0`, active `.git/hooks/pre-push`, pure 7-bit ASCII docs, and clean `git status -sb` on `main...origin/main`. |
+
+---
+
+## 5. Session #1 Ready-to-Paste Kickoff Prompt (Sub-Plan 3A)
+
+Open a new conversation in `<ARDUINO_SKETCHBOOK>` with **`Orchestrator Neon (High)`** selected and paste:
+
+```text
+Read libraries/Field_Instrument_Core/docs/plans/plan_3_ecosystem_engineering_roadmap.md and execute Sub-Plan 3A (Fast Build & Smart Cross-Project CI: ci_compile_all.ps1 v2.0) for my current i7-6700HQ Windows laptop (25 GB commit limit):
+1. Install/configure ccache (or sccache) and wire a non-destructive platform.local.txt for esp32 3.3.12 so LVGL and Core .o files cache across CoreSmoke_35B, RTK_Rover, Magnetic_Field_Scanner, and Differential_Pressure_Meter.
+2. Add persistent per-sketch --build-path under C:\ArduinoBuildCache\sketches\<Label> (and give me the exact PowerShell command to exclude C:\ArduinoBuildCache and Arduino15 esp32 tools in Windows Defender).
+3. Add Git path-filtered smart compile skipping (skip arduino-cli compile when zero .ino/.c/.cpp/.h/.hpp/lv_conf.h/partitions.csv/library.properties files changed unless -Force is passed, while always running check_secrets.py and run_tests.py) and default -Jobs 2.
+4. Benchmark doc-only skip, warm cached build, and cross-sketch cache hit rate, then commit and push Field_Instrument_Core.
+```
