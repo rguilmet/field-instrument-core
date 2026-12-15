@@ -1,8 +1,8 @@
 # Plan 2: Field Instrument Canonical Project Template & Cross-Repo Alignment
 
 > [!NOTE]
-> **Status:** IN PROGRESS (Phases 2.1 & 2.2 Complete; Phase 2.3 Pending)  
-> **Document Version:** `1.2.0`  
+> **Status:** COMPLETE (All Phases 2.1 - 2.3 Verified)  
+> **Document Version:** `1.3.0`  
 > **Target Repositories:**  
 > - `Field_Instrument_Core` (`v1.4.0` template specification + starter scaffold under `extras/project_template/`)  
 > - `Magnetic_Field_Scanner` (`v6.2.1` security hooks, privacy cleanup, `docs/` & `scripts/` alignment)  
@@ -178,3 +178,16 @@ Reserved for the next `Field_Instrument_Core` minor release (`v1.5.0`) when brin
 * **`src/display/fic_ui_theme.h`:** Centralized color tokens (charcoal dark surfaces `#121417`/`#181C22`/`#1E2229`/`#1C2128`/`#28323E`, cyan accent `#00D8FF`, semantic stateful button tokens `#107C41`/`#1B6CA8`/`#D97706`/`#7C3AED`/`#991B1B`/`#E040FB`, and contrast text tiers `#FFFFFF`/`#E0E6ED`/`#CBD5E1`/`#64748B`).
 * **Change-Detecting LVGL Property Setters (`fic_ui_widgets.{h,cpp}`):** Promote `DPM`'s zero-redundant-invalidation helpers (`fic_ui_set_label_text()`, `fic_ui_set_text_color()`, `fic_ui_set_bg_color()`, `fic_ui_set_border_color()`).
 * **Reusable Chrome & Top-Layer Primitives (`fic_ui_widgets.{h,cpp}`):** Standardized `< Prev | Title (Tap = Home) | Next >` bottom navigation bar builder, `lv_layer_top()` `REM` border + pill widget, `LOW BAT` / `CRIT BAT` alert banner, and scrollable horizontal action row with `fic_ui_attach_scroll_indicators()`.
+
+---
+
+## 6. Execution & Verification Summary (`2026-12-14`)
+
+| Repository | Release / Branch | Key Commits | Firmware Build (`-Jobs 1`, `0` Warnings) | `check_secrets.py v1.2.0` & Unit Tests |
+| :--- | :--- | :--- | :--- | :--- |
+| **`Field_Instrument_Core`** | `v1.4.0` (`main -> origin/main`) | `21be3f3` (Phase 2.1 template + promoted tools), `351d9c1` (`redact_dataset.py v1.0.0`) | `CoreSmoke_35B`: `1,768,991 B` (`56%`) Flash, `59,500 B` (`18%`) static `DRAM0` | `155` tracked files `[PASS] 100% CLEAN`; `run_tests.py v1.4.0` `5/5` + C++17 syntax PASS |
+| **`Magnetic_Field_Scanner`** | `v6.2.1` (`main -> origin/main`) | `8bd106f` (Phase 2.2 cleanup, `docs/schematics/`, redacted `characterization/`, `examples/`) | `Mfs`: `1,775,548 B` (`56%`) Flash, `60,496 B` (`18%`) static `DRAM0` | `280` tracked files `[PASS] 100% CLEAN` (with `.secrets.local`); `12/12` `py_compile` PASS; `redact_dataset --dry-run` `0` hits across `89` files |
+| **`RTK_Rover`** | `v0.16.0` (`main -> origin/main`) | `dfffbf6` (Phase 2.3 template sync, `.gitattributes`, `examples/settings.sample.json`, branch rename) | `Rover`: `2,160,166 B` (`68%`) Flash, `77,436 B` (`23%`) static `DRAM0` | `218` tracked files `[PASS] 100% CLEAN` (with `.secrets.local`); `test_rover_core_math.py v1.7.5` `13/13` + C++17 syntax PASS |
+| **`Differential_Pressure_Meter`** | `v0.3.2` (`main -> origin/main`) | `eb0d5b6` (Phase 2.3 `src/diag/dpm_diag.{h,cpp}`, `docs/project_retrospective.md`, `examples/`) | `Dpm`: `1,843,522 B` (`58%`) Flash, `58,480 B` (`17%`) static `DRAM0` | `56` tracked files `[PASS] 100% CLEAN`; `test_dpm_math.py v1.0.0` `6/6` + `py_compile` PASS |
+
+* **GitHub `RTK-Rover` Remote Default Branch Cutover Note:** `RTK_Rover` local `master` was renamed to `main` and pushed to `origin/main` (`dfffbf6`); remote `master` remains protected on GitHub until `main` is selected as Default Branch in `https://github.com/rguilmet/RTK-Rover/settings` and `git -C RTK_Rover push origin --delete master` is run.
